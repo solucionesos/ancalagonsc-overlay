@@ -17,6 +17,10 @@ pub struct OverlayConfig {
     pub telemetry_key: String,
     pub sc_folder: String, // carpeta LIVE o PTU que contiene Game.log
     pub streamer_opsec_mode: bool,
+    #[serde(default)]
+    pub grimoire_token: String,
+    #[serde(default)]
+    pub pyam_offset_secs: i64,
 }
 
 impl Default for OverlayConfig {
@@ -34,6 +38,8 @@ impl Default for OverlayConfig {
             telemetry_key: String::new(),
             sc_folder: String::new(),
             streamer_opsec_mode: false,
+            grimoire_token: String::new(),
+            pyam_offset_secs: 0,
         }
     }
 }

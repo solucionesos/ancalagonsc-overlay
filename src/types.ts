@@ -13,6 +13,8 @@ export interface OverlayConfig {
   telemetry_key: string;
   sc_folder: string;
   streamer_opsec_mode: boolean;
+  grimoire_token: string;
+  pyam_offset_secs: number;
 }
 
 export interface TelemetrySnapshot {
@@ -50,12 +52,28 @@ export interface GameLogState {
 
 export type CatalogCategory = 'ships' | 'missions' | 'blueprints' | 'resources' | 'weapons' | 'components';
 
+export interface CatalogPart {
+  label: string;
+  amount: number;
+}
+
+export interface CatalogPrice {
+  terminal: string;
+  price_buy: number;
+}
+
 export interface CatalogSearchItem {
   id: string;
+  raw_id: string;
   category: CatalogCategory;
   name: string;
   subtitle: string;
   meta: string;
+  description?: string;
+  stats?: Array<{ label: string; value: string }>;
+  parts?: CatalogPart[];
+  locations?: string[];
+  prices?: CatalogPrice[];
 }
 
 export interface GrimoireCatalogCache {
@@ -63,4 +81,34 @@ export interface GrimoireCatalogCache {
   synced_at: string;
   items: CatalogSearchItem[];
   counts: Record<CatalogCategory, number>;
+}
+
+export interface AltarEntry {
+  id: string;
+  name: string;
+  quantity: number;
+  parts: CatalogPart[];
+}
+
+export interface AltarState {
+  entries: AltarEntry[];
+  collected: Record<string, number>; // material label lowercase -> cantidad recolectada
+}
+
+export interface BrotherSummary {
+  id: string;
+  display_name: string;
+  cargo?: string;
+  role?: string;
+  rank?: { name?: string; color?: string };
+}
+
+export interface SessionRecord {
+  id: number;
+  started_at: string;
+  last_updated: string;
+  ship_name: string;
+  location: string;
+  flight_seconds: number;
+  dissolutions: number;
 }

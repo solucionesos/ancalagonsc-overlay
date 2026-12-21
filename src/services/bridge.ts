@@ -1,4 +1,9 @@
-import type { GameLogState, OverlayConfig, TelemetrySnapshot } from '../types';
+import type {
+  GameLogState,
+  OverlayConfig,
+  SessionRecord,
+  TelemetrySnapshot,
+} from '../types';
 
 export const DEFAULT_CONFIG: OverlayConfig = {
   grimoire_url: 'https://sc.ancalagongames.com',
@@ -13,6 +18,8 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   telemetry_key: '',
   sc_folder: '',
   streamer_opsec_mode: false,
+  grimoire_token: '',
+  pyam_offset_secs: 0,
 };
 
 export function isTauriRuntime(): boolean {
@@ -49,6 +56,67 @@ export async function bridgeSetInteractive(interactive: boolean): Promise<boolea
   return interactive;
 }
 
+export async function bridgeKvGet<T>(key: string): Promise<T | null> {
+  try {
+    if (isTauriRuntime()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const raw = await invoke<string | null>('db_kv_get', { key });
+      return raw ? (JSON.parse(raw) as T) : null;
+    }
+    const raw = localStorage.getItem(`ancalagon_kv_${key}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function bridgeKvSet(key: string, value: unknown): Promise<void> {
+  const serialized = JSON.stringify(value);
+  try {
+    if (isTauriRuntime()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('db_kv_set', { key, value: serialized });
+      return;
+    }
+    localStorage.setItem(`ancalagon_kv_${key}`, serialized);
+  } catch {
+    // Ignorar cuota en navegador
+  }
+}
+
+export async function bridgeGetSessions(): Promise<SessionRecord[]> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<SessionRecord[]>('get_session_history');
+  }
+  return [];
+}
+
+export async function bridgeRecordSessionTick(payload: {
+  shipName?: string;
+  location?: string;
+  addSeconds: number;
+  addDissolutions: number;
+}): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('record_session_progress', {
+    shipName: payload.shipName || null,
+    location: payload.location || null,
+    addSeconds: payload.addSeconds,
+    addDissolutions: payload.addDissolutions,
+  });
+}
+
+export async function bridgeOpenExternal(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    const { openUrl } = await import('@tauri-apps/plugin-opener');
+    await openUrl(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 export async function bridgeTestVoice(
   eventId: string,
   packOverride?: string,
@@ -63,7 +131,6 @@ export async function bridgeTestVoice(
     if (played) return true;
   }
 
-  // Fallback de vista previa en navegador cuando aún no se han generado los MP3 de ElevenLabs
   if (typeof window !== 'undefined' && 'speechSynthesis' in window && fallbackText) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(fallbackText);

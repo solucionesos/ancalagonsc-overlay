@@ -1,10 +1,12 @@
 mod audio;
 mod config;
+mod db;
 mod gamelog;
 mod telemetry;
 
 use audio::CabinAudioEngine;
 use config::{load_config, save_config, OverlayConfig};
+use db::{LocalDb, SessionRecord};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,6 +22,8 @@ extern "system" {
 struct AppState {
     config: Arc<Mutex<OverlayConfig>>,
     audio: Arc<CabinAudioEngine>,
+    db: Arc<LocalDb>,
+    session_id: i64,
     dock_visible: Mutex<bool>,
 }
 
@@ -61,6 +65,38 @@ fn test_cabin_voice(
     let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
     let pack = pack_override.unwrap_or(cfg.voice_pack);
     state.audio.play_event(&pack, &event_id, cfg.master_volume, 0)
+}
+
+#[tauri::command]
+fn db_kv_get(state: State<'_, AppState>, key: String) -> Result<Option<String>, String> {
+    state.db.kv_get(&key)
+}
+
+#[tauri::command]
+fn db_kv_set(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
+    state.db.kv_set(&key, &value)
+}
+
+#[tauri::command]
+fn get_session_history(state: State<'_, AppState>) -> Result<Vec<SessionRecord>, String> {
+    state.db.list_sessions(25)
+}
+
+#[tauri::command]
+fn record_session_progress(
+    state: State<'_, AppState>,
+    ship_name: Option<String>,
+    location: Option<String>,
+    add_seconds: i64,
+    add_dissolutions: i64,
+) -> Result<(), String> {
+    state.db.record_session_tick(
+        state.session_id,
+        ship_name.as_deref(),
+        location.as_deref(),
+        add_seconds,
+        add_dissolutions,
+    )
 }
 
 fn apply_dock_visibility(
@@ -198,10 +234,14 @@ pub fn run() {
             let handle = app.handle().clone();
             let voices_root = resolve_voices_root(&handle);
             let audio_engine = Arc::new(CabinAudioEngine::new(voices_root));
+            let local_db = Arc::new(LocalDb::open().expect("No se pudo abrir grimoire.sqlite3"));
+            let session_id = local_db.start_session().unwrap_or(1);
 
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
                 audio: Arc::clone(&audio_engine),
+                db: Arc::clone(&local_db),
+                session_id,
                 dock_visible: Mutex::new(true),
             };
             app.manage(app_state);
@@ -263,7 +303,11 @@ pub fn run() {
             get_config,
             update_config,
             set_interactive_mode,
-            test_cabin_voice
+            test_cabin_voice,
+            db_kv_get,
+            db_kv_set,
+            get_session_history,
+            record_session_progress
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

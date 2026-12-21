@@ -1,7 +1,7 @@
 {
   "name": "ancalagon-overlay",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.2.0",
   "type": "module",
   "description": "Overlay táctico no invasivo para Star Citizen conectado a Star Grimoire (sc.ancalagongames.com) con Telemetría gRPC y voces ElevenLabs de la Ancalagon Oblivion Fleet.",
   "scripts": {

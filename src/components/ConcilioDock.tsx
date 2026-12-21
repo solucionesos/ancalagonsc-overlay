@@ -1,24 +1,36 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
+  Clock,
+  ExternalLink,
   EyeOff,
+  Flame,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Settings,
+  UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
 import type {
+  AltarState,
+  BrotherSummary,
   CatalogCategory,
+  CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
   OverlayConfig,
+  SessionRecord,
   TelemetrySnapshot,
 } from '../types';
 import { CABIN_EVENTS } from '../data/cabinEvents';
+import { AltarPanel } from './AltarPanel';
+import { PyamSessionPanel } from './PyamSessionPanel';
 
-type DockTab = 'codice' | 'voces' | 'ajustes';
+type DockTab = 'codice' | 'altar' | 'pyam' | 'voces' | 'ajustes';
 
 const CATEGORY_LABELS: Record<CatalogCategory | 'all', string> = {
   all: 'Todo',
@@ -36,8 +48,14 @@ interface ConcilioDockProps {
   gameLog: GameLogState;
   catalog: GrimoireCatalogCache | null;
   syncingCatalog: boolean;
+  altar: AltarState;
+  brother: BrotherSummary | null;
+  sessions: SessionRecord[];
   onSyncCatalog: () => void;
   onUpdateConfig: (next: OverlayConfig) => void;
+  onChangeAltar: (next: AltarState) => void;
+  onAddBlueprintToAltar: (item: CatalogSearchItem) => void;
+  onOpenGrimoireWeb: () => void;
   onCloseToGhost: () => void;
   onTestVoice: (eventId: string, sampleText: string) => void;
 }
@@ -48,14 +66,21 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   gameLog,
   catalog,
   syncingCatalog,
+  altar,
+  brother,
+  sessions,
   onSyncCatalog,
   onUpdateConfig,
+  onChangeAltar,
+  onAddBlueprintToAltar,
+  onOpenGrimoireWeb,
   onCloseToGhost,
   onTestVoice,
 }) => {
   const [tab, setTab] = useState<DockTab>('codice');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CatalogCategory | 'all'>('all');
+  const [selectedItem, setSelectedItem] = useState<CatalogSearchItem | null>(null);
 
   const results = useMemo(() => {
     const list = catalog?.items ?? [];
@@ -91,35 +116,53 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         <div>
           <div className="dock-title">ANCALAGON OVERLAY</div>
           <div className="dock-sub">
-            Conectado a sc.ancalagongames.com · {catalog?.version || 'Sin caché'}
+            {brother
+              ? `${brother.display_name} · ${catalog?.version || 'Grimoire'}`
+              : `sc.ancalagongames.com · ${catalog?.version || 'Sin caché'}`}
           </div>
         </div>
         <button
           type="button"
           className="icon-btn"
-          title="Volver a Modo Fantasma (Esc / Alt+0)"
+          title="Ocultar Dock (Esc / Alt+0)"
           onClick={onCloseToGhost}
         >
           <X size={16} />
         </button>
       </div>
 
-      {/* Pestañas */}
-      <nav className="dock-tabs">
+      {/* 5 Pestañas compactas */}
+      <nav className="dock-tabs dock-tabs-5">
         <button
           type="button"
           className={`dock-tab ${tab === 'codice' ? 'active' : ''}`}
           onClick={() => setTab('codice')}
         >
-          <BookOpen size={14} />
+          <BookOpen size={13} />
           <span>Códice</span>
+        </button>
+        <button
+          type="button"
+          className={`dock-tab ${tab === 'altar' ? 'active' : ''}`}
+          onClick={() => setTab('altar')}
+        >
+          <Flame size={13} />
+          <span>Altar{altar.entries.length > 0 ? ` (${altar.entries.length})` : ''}</span>
+        </button>
+        <button
+          type="button"
+          className={`dock-tab ${tab === 'pyam' ? 'active' : ''}`}
+          onClick={() => setTab('pyam')}
+        >
+          <Clock size={13} />
+          <span>PYAM</span>
         </button>
         <button
           type="button"
           className={`dock-tab ${tab === 'voces' ? 'active' : ''}`}
           onClick={() => setTab('voces')}
         >
-          <Volume2 size={14} />
+          <Volume2 size={13} />
           <span>Voces</span>
         </button>
         <button
@@ -127,7 +170,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           className={`dock-tab ${tab === 'ajustes' ? 'active' : ''}`}
           onClick={() => setTab('ajustes')}
         >
-          <Settings size={14} />
+          <Settings size={13} />
           <span>Sistema</span>
         </button>
       </nav>
@@ -136,64 +179,185 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       <div className="dock-body">
         {tab === 'codice' && (
           <div className="dock-section">
-            <div className="search-row">
-              <div className="search-box">
-                <Search size={14} />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar nave, misión, plano, ofrenda…"
-                  autoFocus
-                />
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={onSyncCatalog}
-                disabled={syncingCatalog}
-                title="Sincronizar con sc.ancalagongames.com"
-              >
-                <RefreshCw size={14} className={syncingCatalog ? 'spin' : ''} />
-              </button>
-            </div>
-
-            <div className="pill-row">
-              {(Object.keys(CATEGORY_LABELS) as Array<CatalogCategory | 'all'>).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`pill-btn ${category === cat ? 'active' : ''}`}
-                  onClick={() => setCategory(cat)}
-                >
-                  {CATEGORY_LABELS[cat]}
-                </button>
-              ))}
-            </div>
-
-            <div className="results-list">
-              {results.length === 0 ? (
-                <div className="empty-state">
-                  {syncingCatalog
-                    ? 'Sincronizando Códice desde sc.ancalagongames.com…'
-                    : 'Sin coincidencias. Pulsa actualizar o prueba otro término.'}
+            {selectedItem ? (
+              <div className="detail-panel">
+                <div className="row-between">
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => setSelectedItem(null)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <ArrowLeft size={13} /> Volver al Códice
+                  </button>
+                  <span className="result-tag">{CATEGORY_LABELS[selectedItem.category]}</span>
                 </div>
-              ) : (
-                results.map((item) => (
-                  <div key={item.id} className="result-card">
-                    <div className="result-top">
-                      <span className="result-name">{item.name}</span>
-                      <span className="result-tag">{CATEGORY_LABELS[item.category]}</span>
+
+                <h3 className="detail-title">{selectedItem.name}</h3>
+                <div className="detail-sub">{selectedItem.subtitle}</div>
+
+                {selectedItem.stats && selectedItem.stats.length > 0 && (
+                  <div className="stats-grid">
+                    {selectedItem.stats.map((st) => (
+                      <div key={st.label} className="stat-box">
+                        <span className="stat-label">{st.label}</span>
+                        <span className="stat-value">{st.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {selectedItem.description && (
+                  <p className="detail-desc">{selectedItem.description}</p>
+                )}
+
+                {selectedItem.parts && selectedItem.parts.length > 0 && (
+                  <div className="detail-block">
+                    <div className="row-between">
+                      <span className="field-label">Ofrendas requeridas</span>
+                      <button
+                        type="button"
+                        className="btn-gold-sm"
+                        onClick={() => {
+                          onAddBlueprintToAltar(selectedItem);
+                          setTab('altar');
+                        }}
+                      >
+                        <Plus size={12} /> Añadir al Altar
+                      </button>
                     </div>
-                    <div className="result-bottom">
-                      <span>{item.subtitle}</span>
-                      <span className="result-meta tabular-nums">{item.meta}</span>
+                    <div className="results-list" style={{ marginTop: 6 }}>
+                      {selectedItem.parts.map((p, i) => (
+                        <div key={`${p.label}-${i}`} className="result-card row-between">
+                          <span>{p.label}</span>
+                          <span className="result-meta tabular-nums">×{p.amount}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                ))
-              )}
-            </div>
+                )}
+
+                {selectedItem.prices && selectedItem.prices.length > 0 && (
+                  <div className="detail-block">
+                    <span className="field-label">Terminales de Compra (UEX)</span>
+                    <div className="results-list" style={{ marginTop: 6 }}>
+                      {selectedItem.prices.map((pr, i) => (
+                        <div key={`${pr.terminal}-${i}`} className="result-card row-between">
+                          <span>{pr.terminal}</span>
+                          <span className="result-meta tabular-nums">
+                            {pr.price_buy.toLocaleString('es-ES')} aUEC
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedItem.locations && selectedItem.locations.length > 0 && (
+                  <div className="detail-block">
+                    <span className="field-label">Ubicaciones de Extracción</span>
+                    <div className="pill-row" style={{ marginTop: 6 }}>
+                      {selectedItem.locations.map((loc) => (
+                        <span key={loc} className="pill-btn">
+                          {loc}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="search-row">
+                  <div className="search-box">
+                    <Search size={14} />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Buscar nave, misión, plano, ofrenda…"
+                      autoFocus
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={onSyncCatalog}
+                    disabled={syncingCatalog}
+                    title="Sincronizar con sc.ancalagongames.com"
+                  >
+                    <RefreshCw size={14} className={syncingCatalog ? 'spin' : ''} />
+                  </button>
+                </div>
+
+                <div className="pill-row">
+                  {(Object.keys(CATEGORY_LABELS) as Array<CatalogCategory | 'all'>).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`pill-btn ${category === cat ? 'active' : ''}`}
+                      onClick={() => setCategory(cat)}
+                    >
+                      {CATEGORY_LABELS[cat]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="results-list">
+                  {results.length === 0 ? (
+                    <div className="empty-state">
+                      {syncingCatalog
+                        ? 'Sincronizando Códice desde sc.ancalagongames.com…'
+                        : 'Sin coincidencias. Pulsa actualizar o prueba otro término.'}
+                    </div>
+                  ) : (
+                    results.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="result-card result-clickable"
+                        onClick={() => setSelectedItem(item)}
+                      >
+                        <div className="result-top">
+                          <span className="result-name">{item.name}</span>
+                          <span className="result-tag">{CATEGORY_LABELS[item.category]}</span>
+                        </div>
+                        <div className="result-bottom">
+                          <span>{item.subtitle}</span>
+                          <span className="result-meta tabular-nums">{item.meta}</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
           </div>
+        )}
+
+        {tab === 'altar' && (
+          <AltarPanel
+            altar={altar}
+            onChangeAltar={onChangeAltar}
+            brotherName={brother?.display_name}
+          />
+        )}
+
+        {tab === 'pyam' && (
+          <PyamSessionPanel
+            config={config}
+            telemetry={telemetry}
+            sessions={sessions}
+            onAdjustPyamOffset={(delta) =>
+              onUpdateConfig({
+                ...config,
+                pyam_offset_secs: (config.pyam_offset_secs || 0) + delta,
+              })
+            }
+            onResetPyamOffset={() =>
+              onUpdateConfig({ ...config, pyam_offset_secs: 0 })
+            }
+          />
         )}
 
         {tab === 'voces' && (
@@ -298,6 +462,29 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                   {gameLog.log_found ? 'Detectado' : 'No localizado'}
                 </span>
               </div>
+              <div className="row-between" style={{ marginTop: 4 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <UserCheck size={13} style={{ color: brother ? 'var(--ok)' : 'var(--muted)' }} />
+                  <strong>Grimoire:</strong>{' '}
+                  {brother ? `${brother.display_name} (${brother.rank?.name || brother.cargo})` : 'Sin vincular'}
+                </span>
+                <button type="button" className="link-btn" onClick={onOpenGrimoireWeb}>
+                  Abrir Web <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
+                </button>
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label">Token de Sesión Star Grimoire (Opcional — Sincroniza Altar)</label>
+              <input
+                type="password"
+                className="text-input"
+                value={config.grimoire_token}
+                onChange={(e) =>
+                  onUpdateConfig({ ...config, grimoire_token: e.target.value })
+                }
+                placeholder="Pega tu JWT de sc.ancalagongames.com (localStorage.ancalagon_token)"
+              />
             </div>
 
             <div className="field-group">
@@ -373,7 +560,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 className="text-input"
                 value={config.sc_folder}
                 onChange={(e) => onUpdateConfig({ ...config, sc_folder: e.target.value })}
-                placeholder="Ej. E:\Games\StarCitizen\LIVE"
+                placeholder="Ej. E:\Games\StarCitizen\StarCitizen\LIVE"
               />
             </div>
           </div>
