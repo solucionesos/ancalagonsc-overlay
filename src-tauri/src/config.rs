@@ -1,3 +1,4 @@
+use crate::mining_ocr::RoiRect;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -21,6 +22,8 @@ pub struct OverlayConfig {
     pub grimoire_token: String,
     #[serde(default)]
     pub pyam_offset_secs: i64,
+    #[serde(default)]
+    pub mining_roi: RoiRect,
 }
 
 impl Default for OverlayConfig {
@@ -40,6 +43,7 @@ impl Default for OverlayConfig {
             streamer_opsec_mode: false,
             grimoire_token: String::new(),
             pyam_offset_secs: 0,
+            mining_roi: RoiRect::default(),
         }
     }
 }

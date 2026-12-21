@@ -1,16 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
   Clock,
+  Compass,
   ExternalLink,
   EyeOff,
   Flame,
+  Pickaxe,
   Play,
   Plus,
   RefreshCw,
   Search,
   Settings,
+  Truck,
   UserCheck,
   Volume2,
   X,
@@ -28,9 +31,11 @@ import type {
 } from '../types';
 import { CABIN_EVENTS } from '../data/cabinEvents';
 import { AltarPanel } from './AltarPanel';
+import { MiningPanel } from './MiningPanel';
 import { PyamSessionPanel } from './PyamSessionPanel';
+import { TradePanel } from './TradePanel';
 
-type DockTab = 'codice' | 'altar' | 'pyam' | 'voces' | 'ajustes';
+export type DockTab = 'codice' | 'campo' | 'altar' | 'pyam' | 'voces' | 'ajustes';
 
 const CATEGORY_LABELS: Record<CatalogCategory | 'all', string> = {
   all: 'Todo',
@@ -51,6 +56,8 @@ interface ConcilioDockProps {
   altar: AltarState;
   brother: BrotherSummary | null;
   sessions: SessionRecord[];
+  requestedTab?: DockTab | null;
+  onRequestedTabHandled?: () => void;
   onSyncCatalog: () => void;
   onUpdateConfig: (next: OverlayConfig) => void;
   onChangeAltar: (next: AltarState) => void;
@@ -69,6 +76,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   altar,
   brother,
   sessions,
+  requestedTab,
+  onRequestedTabHandled,
   onSyncCatalog,
   onUpdateConfig,
   onChangeAltar,
@@ -78,9 +87,17 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   onTestVoice,
 }) => {
   const [tab, setTab] = useState<DockTab>('codice');
+  const [campoSubTab, setCampoSubTab] = useState<'mineria' | 'comercio'>('mineria');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CatalogCategory | 'all'>('all');
   const [selectedItem, setSelectedItem] = useState<CatalogSearchItem | null>(null);
+
+  useEffect(() => {
+    if (requestedTab) {
+      setTab(requestedTab);
+      onRequestedTabHandled?.();
+    }
+  }, [requestedTab, onRequestedTabHandled]);
 
   const results = useMemo(() => {
     const list = catalog?.items ?? [];
@@ -131,8 +148,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         </button>
       </div>
 
-      {/* 5 Pestañas compactas */}
-      <nav className="dock-tabs dock-tabs-5">
+      {/* 6 Pestañas compactas */}
+      <nav className="dock-tabs dock-tabs-6">
         <button
           type="button"
           className={`dock-tab ${tab === 'codice' ? 'active' : ''}`}
@@ -140,6 +157,15 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         >
           <BookOpen size={13} />
           <span>Códice</span>
+        </button>
+        <button
+          type="button"
+          className={`dock-tab ${tab === 'campo' ? 'active' : ''}`}
+          onClick={() => setTab('campo')}
+          title="Herramientas de Campo (Alt+2)"
+        >
+          <Compass size={13} />
+          <span>Campo</span>
         </button>
         <button
           type="button"
@@ -331,6 +357,34 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                   )}
                 </div>
               </>
+            )}
+          </div>
+        )}
+
+        {tab === 'campo' && (
+          <div className="dock-section">
+            <div className="campo-subtabs">
+              <button
+                type="button"
+                className={`dock-tab ${campoSubTab === 'mineria' ? 'active' : ''}`}
+                onClick={() => setCampoSubTab('mineria')}
+              >
+                <Pickaxe size={13} />
+                <span>Minería (RS & Fractura)</span>
+              </button>
+              <button
+                type="button"
+                className={`dock-tab ${campoSubTab === 'comercio' ? 'active' : ''}`}
+                onClick={() => setCampoSubTab('comercio')}
+              >
+                <Truck size={13} />
+                <span>Comercio (SCU / UEX)</span>
+              </button>
+            </div>
+            {campoSubTab === 'mineria' ? (
+              <MiningPanel config={config} onUpdateConfig={onUpdateConfig} />
+            ) : (
+              <TradePanel config={config} />
             )}
           </div>
         )}
@@ -568,7 +622,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       </div>
 
       <footer className="dock-footer">
-        <span>Alt+1 Menú · Alt+0 Fantasma · Alt+M Voz</span>
+        <span>Alt+1 Menú · Alt+2 Campo · Alt+0 Fantasma · Alt+M Voz</span>
         <span className="gold-text">IN NOMINI OBLIVIONIS</span>
       </footer>
     </aside>

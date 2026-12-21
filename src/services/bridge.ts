@@ -1,9 +1,18 @@
 import type {
   GameLogState,
   OverlayConfig,
+  RoiRect,
+  RsScanResult,
   SessionRecord,
   TelemetrySnapshot,
 } from '../types';
+
+export const DEFAULT_ROI: RoiRect = {
+  x: 1120,
+  y: 360,
+  width: 340,
+  height: 220,
+};
 
 export const DEFAULT_CONFIG: OverlayConfig = {
   grimoire_url: 'https://sc.ancalagongames.com',
@@ -20,6 +29,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   streamer_opsec_mode: false,
   grimoire_token: '',
   pyam_offset_secs: 0,
+  mining_roi: DEFAULT_ROI,
 };
 
 export function isTauriRuntime(): boolean {
@@ -143,12 +153,21 @@ export async function bridgeTestVoice(
   return false;
 }
 
+export async function bridgeScanMiningRs(roi?: RoiRect): Promise<RsScanResult> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<RsScanResult>('scan_mining_rs', { roi: roi ?? null });
+  }
+  return { raw_text: '', numbers: [], best_rs: null };
+}
+
 export async function subscribeTauriEvents(handlers: {
   onInteractive: (val: boolean) => void;
   onTelemetry: (snap: TelemetrySnapshot) => void;
   onGameLog: (state: GameLogState) => void;
   onCabinEvent: (eventId: string) => void;
   onConfigUpdated: (cfg: OverlayConfig) => void;
+  onSwitchTab?: (tab: string) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -160,6 +179,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<GameLogState>('gamelog:state', (e) => handlers.onGameLog(e.payload)),
     listen<string>('cabin:event', (e) => handlers.onCabinEvent(e.payload)),
     listen<OverlayConfig>('config:updated', (e) => handlers.onConfigUpdated(e.payload)),
+    listen<string>('overlay:switch_tab', (e) => handlers.onSwitchTab?.(e.payload)),
   ]);
   return () => {
     for (const u of unsubs) u();

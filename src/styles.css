@@ -198,6 +198,18 @@ body,
   grid-template-columns: repeat(5, 1fr);
 }
 
+.dock-tabs-6 {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.22rem;
+  padding: 0.45rem 0.5rem;
+}
+
+.dock-tabs-6 .dock-tab {
+  font-size: 0.68rem;
+  padding: 0.4rem 0.15rem;
+  gap: 0.18rem;
+}
+
 .dock-tab {
   display: inline-flex;
   align-items: center;
@@ -613,4 +625,96 @@ body,
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ── FASE 3: CAMPO (MINERÍA RS & COMERCIO UEX) ── */
+.campo-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.roi-box {
+  margin-top: 0.55rem;
+  padding: 0.5rem;
+  border-radius: 5px;
+  background: rgba(12, 4, 5, 0.85);
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.roi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+
+.fracture-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.roi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.roi-field .text-input {
+  padding: 0.32rem 0.45rem;
+  font-size: 0.8rem;
+}
+
+.tier-badge {
+  font-size: 0.6rem;
+  padding: 0.08rem 0.32rem;
+  border-radius: 3px;
+  margin-left: 0.3rem;
+  vertical-align: middle;
+  letter-spacing: 0.5px;
+}
+
+.tier-mitico {
+  background: rgba(212, 175, 55, 0.22);
+  color: var(--gold);
+  border: 1px solid rgba(212, 175, 55, 0.45);
+}
+
+.tier-raro {
+  background: rgba(196, 30, 58, 0.22);
+  color: #fca5a5;
+}
+
+.tier-comun {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--silver);
+}
+
+.verdict-box {
+  padding: 0.5rem 0.65rem;
+  border-radius: 5px;
+  background: rgba(12, 4, 5, 0.9);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+}
+
+.route-leg {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.22rem;
+  font-size: 0.74rem;
+  color: var(--silver);
+  flex-wrap: wrap;
+}
+
+.mini-btn.active-gold {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(212, 175, 55, 0.16);
 }

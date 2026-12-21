@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GhostHud } from './components/GhostHud';
-import { ConcilioDock } from './components/ConcilioDock';
+import { ConcilioDock, type DockTab } from './components/ConcilioDock';
 import { CABIN_EVENTS } from './data/cabinEvents';
 import {
   bridgeGetConfig,
@@ -85,6 +85,7 @@ export const App: React.FC = () => {
   const [altar, setAltar] = useState<AltarState>(EMPTY_ALTAR);
   const [brother, setBrother] = useState<BrotherSummary | null>(null);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [requestedTab, setRequestedTab] = useState<DockTab | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -156,6 +157,18 @@ export const App: React.FC = () => {
       onTelemetry: setTelemetry,
       onGameLog: setGameLog,
       onConfigUpdated: setConfig,
+      onSwitchTab: (tab) => {
+        if (
+          tab === 'codice' ||
+          tab === 'campo' ||
+          tab === 'altar' ||
+          tab === 'pyam' ||
+          tab === 'voces' ||
+          tab === 'ajustes'
+        ) {
+          setRequestedTab(tab);
+        }
+      },
       onCabinEvent: (eventId) => {
         const meta = CABIN_EVENTS.find((e) => e.id === eventId);
         showCabinToast(meta ? `${meta.label} — ${meta.sample}` : eventId);
@@ -267,6 +280,8 @@ export const App: React.FC = () => {
           altar={altar}
           brother={brother}
           sessions={sessions}
+          requestedTab={requestedTab}
+          onRequestedTabHandled={() => setRequestedTab(null)}
           onSyncCatalog={() => void handleSyncCatalog(config.grimoire_url, true)}
           onUpdateConfig={(next) => void handleUpdateConfig(next)}
           onChangeAltar={(next) => void handleChangeAltar(next)}

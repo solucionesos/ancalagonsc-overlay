@@ -1,5 +1,18 @@
 export type VoicePackId = 'masculina' | 'femenina';
 
+export interface RoiRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RsScanResult {
+  raw_text: string;
+  numbers: number[];
+  best_rs: number | null;
+}
+
 export interface OverlayConfig {
   grimoire_url: string;
   voice_pack: VoicePackId;
@@ -15,6 +28,7 @@ export interface OverlayConfig {
   streamer_opsec_mode: boolean;
   grimoire_token: string;
   pyam_offset_secs: number;
+  mining_roi: RoiRect;
 }
 
 export interface TelemetrySnapshot {
@@ -111,4 +125,33 @@ export interface SessionRecord {
   location: string;
   flight_seconds: number;
   dissolutions: number;
+}
+
+export interface CommodityQuote {
+  commodity_name: string;
+  terminal_name: string;
+  star_system_name?: string;
+  planet_name?: string;
+  price_buy: number;
+  price_sell: number;
+  scu_buy?: number;
+  scu_sell?: number;
+  is_auto_load?: number | boolean;
+}
+
+export interface TradeRoute {
+  commodity: string;
+  buyTerminal: string;
+  buySystem: string;
+  sellTerminal: string;
+  sellSystem: string;
+  buyPrice: number;
+  sellPrice: number;
+  profitPerScu: number;
+  scuToCarry: number;
+  investment: number;
+  netProfit: number;
+  marginPct: number;
+  buyAutoLoad: boolean;
+  sellAutoLoad: boolean;
 }
