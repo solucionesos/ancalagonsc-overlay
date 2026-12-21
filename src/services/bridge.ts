@@ -1,0 +1,100 @@
+import type { GameLogState, OverlayConfig, TelemetrySnapshot } from '../types';
+
+export const DEFAULT_CONFIG: OverlayConfig = {
+  grimoire_url: 'https://sc.ancalagongames.com',
+  voice_pack: 'masculina',
+  voice_enabled: true,
+  master_volume: 0.85,
+  disabled_events: [],
+  overlay_opacity: 0.88,
+  combat_auto_fade: true,
+  ghost_hud_visible: true,
+  telemetry_endpoint: 'http://127.0.0.1:50051',
+  telemetry_key: '',
+  sc_folder: '',
+  streamer_opsec_mode: false,
+};
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export async function bridgeGetConfig(): Promise<OverlayConfig> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<OverlayConfig>('get_config');
+  }
+  try {
+    const raw = localStorage.getItem('ancalagon_overlay_cfg');
+    return raw ? { ...DEFAULT_CONFIG, ...JSON.parse(raw) } : DEFAULT_CONFIG;
+  } catch {
+    return DEFAULT_CONFIG;
+  }
+}
+
+export async function bridgeUpdateConfig(next: OverlayConfig): Promise<OverlayConfig> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<OverlayConfig>('update_config', { next });
+  }
+  localStorage.setItem('ancalagon_overlay_cfg', JSON.stringify(next));
+  return next;
+}
+
+export async function bridgeSetInteractive(interactive: boolean): Promise<boolean> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<boolean>('set_interactive_mode', { interactive });
+  }
+  return interactive;
+}
+
+export async function bridgeTestVoice(
+  eventId: string,
+  packOverride?: string,
+  fallbackText?: string,
+): Promise<boolean> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const played = await invoke<boolean>('test_cabin_voice', {
+      eventId,
+      packOverride: packOverride ?? null,
+    });
+    if (played) return true;
+  }
+
+  // Fallback de vista previa en navegador cuando aún no se han generado los MP3 de ElevenLabs
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window && fallbackText) {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(fallbackText);
+    utter.lang = 'es-ES';
+    utter.rate = 0.94;
+    utter.pitch = packOverride === 'femenina' ? 1.12 : 0.78;
+    window.speechSynthesis.speak(utter);
+    return true;
+  }
+  return false;
+}
+
+export async function subscribeTauriEvents(handlers: {
+  onInteractive: (val: boolean) => void;
+  onTelemetry: (snap: TelemetrySnapshot) => void;
+  onGameLog: (state: GameLogState) => void;
+  onCabinEvent: (eventId: string) => void;
+  onConfigUpdated: (cfg: OverlayConfig) => void;
+}): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  const { listen } = await import('@tauri-apps/api/event');
+  const unsubs = await Promise.all([
+    listen<boolean>('overlay:interactive', (e) => handlers.onInteractive(e.payload)),
+    listen<TelemetrySnapshot>('telemetry:frame', (e) => handlers.onTelemetry(e.payload)),
+    listen<GameLogState>('gamelog:state', (e) => handlers.onGameLog(e.payload)),
+    listen<string>('cabin:event', (e) => handlers.onCabinEvent(e.payload)),
+    listen<OverlayConfig>('config:updated', (e) => handlers.onConfigUpdated(e.payload)),
+  ]);
+  return () => {
+    for (const u of unsubs) u();
+  };
+}

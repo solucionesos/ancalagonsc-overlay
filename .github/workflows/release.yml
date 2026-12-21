@@ -1,0 +1,42 @@
+name: Build & Release Ancalagon Overlay (Windows x64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    permissions:
+      contents: write
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install protoc (Protobuf compiler for SC gRPC Telemetry)
+        uses: arduino/setup-protoc@v3
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri v2 Windows installer & updater bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Ancalagon Overlay v__VERSION__'
+          releaseBody: 'Instalador oficial de Ancalagon Overlay conectado a sc.ancalagongames.com. IN NOMINI OBLIVIONIS.'
+          releaseDraft: true
+          prerelease: false

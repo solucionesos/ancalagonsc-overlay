@@ -1,0 +1,65 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OverlayConfig {
+    pub grimoire_url: String,
+    pub voice_pack: String, // "masculina" | "femenina"
+    pub voice_enabled: bool,
+    pub master_volume: f32, // 0.0..=1.0
+    pub disabled_events: HashSet<String>,
+    pub overlay_opacity: f32, // 0.35..=1.0
+    pub combat_auto_fade: bool,
+    pub ghost_hud_visible: bool,
+    pub telemetry_endpoint: String, // ej. http://127.0.0.1:50051
+    pub telemetry_key: String,
+    pub sc_folder: String, // carpeta LIVE o PTU que contiene Game.log
+    pub streamer_opsec_mode: bool,
+}
+
+impl Default for OverlayConfig {
+    fn default() -> Self {
+        Self {
+            grimoire_url: "https://sc.ancalagongames.com".to_string(),
+            voice_pack: "masculina".to_string(),
+            voice_enabled: true,
+            master_volume: 0.85,
+            disabled_events: HashSet::new(),
+            overlay_opacity: 0.88,
+            combat_auto_fade: true,
+            ghost_hud_visible: true,
+            telemetry_endpoint: "http://127.0.0.1:50051".to_string(),
+            telemetry_key: String::new(),
+            sc_folder: String::new(),
+            streamer_opsec_mode: false,
+        }
+    }
+}
+
+pub fn config_path() -> PathBuf {
+    let base = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("AncalagonOverlay");
+    let _ = fs::create_dir_all(&base);
+    base.join("config.json")
+}
+
+pub fn load_config() -> OverlayConfig {
+    let path = config_path();
+    if let Ok(raw) = fs::read_to_string(&path) {
+        if let Ok(parsed) = serde_json::from_str::<OverlayConfig>(&raw) {
+            return parsed;
+        }
+    }
+    let def = OverlayConfig::default();
+    let _ = save_config(&def);
+    def
+}
+
+pub fn save_config(cfg: &OverlayConfig) -> Result<(), String> {
+    let path = config_path();
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    fs::write(path, json).map_err(|e| e.to_string())
+}

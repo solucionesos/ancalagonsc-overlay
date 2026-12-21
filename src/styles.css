@@ -1,0 +1,458 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  --gold: #d4af37;
+  --crimson: #c41e3a;
+  --text: #f3e5ab;
+  --muted: #a18a8a;
+  --silver: #cbd5e1;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --border: rgba(212, 175, 55, 0.28);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: 'Rajdhani', system-ui, sans-serif;
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+/* ── MODO FANTASMA: TIRA PERIFÉRICA SUPERIOR (ZERO OBSTRUCTION) ── */
+.ghost-strip {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(10, 3, 4, 0.62);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  backdrop-filter: blur(8px);
+  font-size: 0.78rem;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.ghost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ghost-brand {
+  font-family: 'Cinzel', serif;
+  color: var(--gold);
+  letter-spacing: 1.5px;
+  font-size: 0.72rem;
+}
+
+.ghost-sub {
+  font-size: 0.68rem;
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.ghost-muted {
+  color: var(--silver);
+  opacity: 0.8;
+}
+
+.ghost-kbd {
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: var(--gold);
+  font-size: 0.66rem;
+}
+
+.dot-gold,
+.dot-crimson {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.dot-gold {
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+.dot-crimson {
+  background: var(--crimson);
+  box-shadow: 0 0 8px var(--crimson);
+}
+
+.ghost-toast {
+  position: fixed;
+  top: 56px;
+  left: 18px;
+  max-width: 360px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 6px;
+  background: rgba(12, 4, 5, 0.86);
+  border-left: 3px solid var(--crimson);
+  border-top: 1px solid rgba(212, 175, 55, 0.22);
+  color: var(--text);
+  font-size: 0.84rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+/* ── DOCK MODULAR LATERAL (MÁX 36% ANCHO, CENTRO LIBRE) ── */
+.concilio-dock {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(440px, 36vw);
+  min-width: 330px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--gold);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+}
+
+.dock-title {
+  font-family: 'Cinzel', serif;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 1.8px;
+  font-size: 0.95rem;
+}
+
+.dock-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.dock-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dock-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.48rem 0.5rem;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dock-tab.active {
+  color: var(--gold);
+  border-color: var(--border);
+  background: rgba(212, 175, 55, 0.12);
+}
+
+.dock-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.85rem 0.95rem;
+}
+
+.dock-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.search-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.search-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.7rem;
+  border-radius: 6px;
+  background: rgba(16, 6, 7, 0.92);
+  border: 1px solid rgba(196, 30, 58, 0.35);
+  color: var(--gold);
+}
+
+.search-box input,
+.text-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.text-input {
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  background: rgba(16, 6, 7, 0.92);
+  border: 1px solid rgba(196, 30, 58, 0.35);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.42rem 0.55rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(212, 175, 55, 0.08);
+  color: var(--gold);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: rgba(212, 175, 55, 0.2);
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.pill-btn {
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: var(--silver);
+  font-family: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.pill-btn.active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(212, 175, 55, 0.14);
+}
+
+.results-list,
+.events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.result-card,
+.event-row,
+.status-card {
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  background: rgba(18, 7, 8, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.result-top,
+.result-bottom,
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.result-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.result-tag {
+  font-size: 0.66rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  background: rgba(196, 30, 58, 0.2);
+  color: #fca5a5;
+  text-transform: uppercase;
+}
+
+.result-bottom {
+  margin-top: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.result-meta {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.voice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.voice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 6, 7, 0.8);
+  color: var(--silver);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.voice-card strong {
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.voice-card span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.voice-card.active {
+  border-color: var(--gold);
+  background: rgba(212, 175, 55, 0.14);
+}
+
+.event-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.event-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.event-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.event-sample {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.toggles-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.toggle-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--silver);
+  cursor: pointer;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 1.5rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.dock-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  border-top: 1px solid rgba(212, 175, 55, 0.14);
+}
+
+.gold-text {
+  font-family: 'Cinzel', serif;
+  color: var(--gold);
+  letter-spacing: 1px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

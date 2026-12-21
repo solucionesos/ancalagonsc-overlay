@@ -1,0 +1,162 @@
+use regex::Regex;
+use serde::Serialize;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+use crate::audio::CabinAudioEngine;
+use crate::config::OverlayConfig;
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct GameLogState {
+    pub log_found: bool,
+    pub log_path: String,
+    pub shard: String,
+    pub location: String,
+    pub in_armistice: bool,
+    pub in_monitored_space: bool,
+    pub last_event: String,
+}
+
+const DEFAULT_SC_PATHS: &[&str] = &[
+    r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE",
+    r"D:\Games\StarCitizen\LIVE",
+    r"E:\Games\StarCitizen\LIVE",
+    r"C:\Games\StarCitizen\LIVE",
+    r"D:\StarCitizen\LIVE",
+    r"E:\StarCitizen\LIVE",
+];
+
+pub fn locate_game_log(custom_folder: &str) -> Option<PathBuf> {
+    if !custom_folder.trim().is_empty() {
+        let candidate = Path::new(custom_folder.trim()).join("Game.log");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    for base in DEFAULT_SC_PATHS {
+        let candidate = Path::new(base).join("Game.log");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+pub fn start_gamelog_watcher(
+    app: AppHandle,
+    config: Arc<Mutex<OverlayConfig>>,
+    audio: Arc<CabinAudioEngine>,
+) {
+    tokio::spawn(async move {
+        let re_shard = Regex::new(r"(?i)shard[_\s=]+([a-z0-9_-]+)").unwrap();
+        let re_location = Regex::new(r"(?i)Location\[([^\]]+)\]").unwrap();
+        let mut state = GameLogState::default();
+        let mut offset: u64 = 0;
+        let mut current_path: Option<PathBuf> = None;
+
+        loop {
+            let custom_folder = {
+                config
+                    .lock()
+                    .map(|c| c.sc_folder.clone())
+                    .unwrap_or_default()
+            };
+
+            let detected = locate_game_log(&custom_folder);
+            if detected != current_path {
+                current_path = detected.clone();
+                if let Some(ref p) = current_path {
+                    state.log_found = true;
+                    state.log_path = p.to_string_lossy().to_string();
+                    offset = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                    let _ = app.emit("gamelog:state", &state);
+                } else {
+                    state.log_found = false;
+                    state.log_path.clear();
+                    let _ = app.emit("gamelog:state", &state);
+                }
+            }
+
+            if let Some(ref p) = current_path {
+                if let Ok(meta) = std::fs::metadata(p) {
+                    if meta.len() < offset {
+                        offset = 0; // Game.log rotado en nueva sesión
+                    }
+                    if meta.len() > offset {
+                        if let Ok(mut file) = File::open(p) {
+                            if file.seek(SeekFrom::Start(offset)).is_ok() {
+                                let mut reader = BufReader::new(file);
+                                let mut line = String::new();
+                                while let Ok(bytes) = reader.read_line(&mut line) {
+                                    if bytes == 0 {
+                                        break;
+                                    }
+                                    offset += bytes as u64;
+                                    let lower = line.to_lowercase();
+
+                                    if let Some(cap) = re_shard.captures(&line) {
+                                        state.shard = cap[1].to_string();
+                                    }
+                                    if let Some(cap) = re_location.captures(&line) {
+                                        state.location = cap[1].to_string();
+                                    }
+
+                                    let mut event_to_fire: Option<&str> = None;
+
+                                    if lower.contains("armistice") && lower.contains("enter") {
+                                        state.in_armistice = true;
+                                        event_to_fire = Some("armisticio_entrada");
+                                    } else if lower.contains("armistice") && (lower.contains("exit") || lower.contains("leave")) {
+                                        state.in_armistice = false;
+                                        event_to_fire = Some("armisticio_salida");
+                                    } else if lower.contains("monitored") && lower.contains("enter") {
+                                        state.in_monitored_space = true;
+                                        event_to_fire = Some("monitorizado_entrada");
+                                    } else if lower.contains("monitored") && (lower.contains("exit") || lower.contains("leave")) {
+                                        state.in_monitored_space = false;
+                                        event_to_fire = Some("monitorizado_salida");
+                                    } else if lower.contains("atc") && lower.contains("request") {
+                                        event_to_fire = Some("solicitud_hangar_enviada");
+                                    } else if lower.contains("atc") && (lower.contains("granted") || lower.contains("assigned")) {
+                                        event_to_fire = Some("solicitud_hangar_completada");
+                                    } else if lower.contains("hangar") && lower.contains("queue") {
+                                        event_to_fire = Some("cola_hangar");
+                                    } else if lower.contains("actor death") || lower.contains("killed by") {
+                                        event_to_fire = Some("muerte_pj");
+                                    }
+
+                                    if let Some(ev) = event_to_fire {
+                                        state.last_event = ev.to_string();
+                                        let _ = app.emit("gamelog:state", &state);
+                                        let _ = app.emit("cabin:event", ev);
+                                        trigger_audio(&config, &audio, ev);
+                                    }
+
+                                    line.clear();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
+    });
+}
+
+fn trigger_audio(
+    config: &Arc<Mutex<OverlayConfig>>,
+    audio: &Arc<CabinAudioEngine>,
+    event_id: &str,
+) {
+    if let Ok(cfg) = config.lock() {
+        if cfg.voice_enabled && !cfg.disabled_events.contains(event_id) {
+            let _ = audio.play_event(&cfg.voice_pack, event_id, cfg.master_volume, 4);
+        }
+    }
+}

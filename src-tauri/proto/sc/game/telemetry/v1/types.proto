@@ -1,0 +1,173 @@
+syntax = "proto3";
+
+package sc.game.telemetry.v1;
+
+message FloatRange {
+  float current = 1;
+  float max = 2;
+}
+
+message ToggleState {
+  bool enabled = 1;
+  bool active = 2;
+}
+
+message VehicleFrame {
+  VehicleState state = 1;
+}
+
+message VehicleState {
+  string name = 1;
+  string class_name = 2;
+  string manufacturer = 3;
+  string type = 4;
+  bool lights_enabled = 5;
+  VehicleDoors doors = 6;
+  VehicleAnnunciators annunciators = 7;
+  VehicleFlight flight = 8;
+  VehiclePower power = 9;
+}
+
+message VehicleDoors {
+  string open_state = 1;
+  string lock_state = 2;
+}
+
+message VehicleAnnunciators {
+  bool pwr = 1;
+  bool wpn = 2;
+  bool thr = 3;
+  bool shld = 4;
+  bool cool = 5;
+  bool qdrv = 6;
+  bool radr = 7;
+  bool prox = 8;
+  bool hit = 9;
+  bool misl = 10;
+}
+
+message VehicleFlight {
+  FlightState state = 1;
+  FlightSettings settings = 2;
+  FlightInstruments instruments = 3;
+}
+
+message FlightState {
+  bool is_landed = 1;
+  bool gear = 2;
+  bool vtol = 3;
+  bool transformation = 4;
+}
+
+message FlightSettings {
+  ToggleState ifcs_coupled = 1;
+  ToggleState ifcs_esp = 2;
+  ToggleState ifcs_gravity_compensation = 3;
+  ToggleState ifcs_g_safe = 4;
+  ToggleState ifcs_cruise_mode = 5;
+  bool ifcs_spacebreak_enables_boost = 6;
+  ToggleState ifcs_speed_limiter = 7;
+  ToggleState ifcs_proximity_assist = 8;
+  ToggleState ifcs_proximity_assist_landing = 9;
+  ToggleState ifcs_stability = 10;
+  ToggleState ifcs_core = 11;
+}
+
+message BoostInstruments {
+  bool engaged = 1;
+  float output = 2;
+  float reserves = 3;
+  bool critical = 4;
+}
+
+message FlightInstruments {
+  float speed = 1;
+  float hydrogen_fuel = 2;
+  float quantum_fuel = 3;
+  FloatRange g_meter = 4;
+  BoostInstruments boost = 5;
+  float altitude = 6;
+  float radar_altitude = 7;
+  float vertical_speed_indicator = 8;
+  float atmospheric_density = 9;
+  float heading = 10;
+}
+
+message VehiclePower {
+  float powerplants = 1;
+  float engines = 2;
+  float weapons = 3;
+  float coolers = 4;
+  float life_support = 5;
+  float gravity_generators = 6;
+  float sensors = 7;
+  float shield_generators = 8;
+  float shield_emitters = 9;
+}
+
+message WeaponsFrame {
+  repeated WeaponStatus weapons = 1;
+  repeated CountermeasureStatus countermeasures = 2;
+  int32 preset_index = 3;
+  string preset_name = 4;
+}
+
+message WeaponStatus {
+  string name = 1;
+  bool is_powered = 2;
+  bool ready_to_fire = 3;
+  bool contained_in_preset = 4;
+}
+
+message CountermeasureStatus {
+  string type = 1;
+  int32 amount = 2;
+}
+
+message EventsFrame {
+  repeated TelemetryEvent events = 1;
+}
+
+message TelemetryEvent {
+  string type = 1;
+}
+
+message ActorFrame {
+  ActorVitals vitals = 1;
+  ActorState state = 2;
+  ActorEnvironment environment = 3;
+}
+
+message ActorVitals {
+  FloatRange health = 1;
+  FloatRange oxygen = 2;
+  FloatRange hunger = 3;
+  FloatRange thirst = 4;
+  FloatRange body_temperature = 5;
+  float heart_rate = 6;
+  float gravity = 7;
+  float pressure = 8;
+  float intoxication_level = 9;
+}
+
+message ActorState {
+  string locomotion = 1;
+  string crew_role = 2;
+  string seat_name = 3;
+  int64 uec_balance = 4;
+}
+
+message ActorEnvironment {
+  float external_temperature = 1;
+  float ambient_radiation_rate = 2;
+  bool breathable_atmosphere = 3;
+}
+
+message ForceFeedbackFrame {
+  bool gunfire = 1;
+  bool stick_shaker = 2;
+}
+
+message TurretFrame {
+  bool light_amplification = 1;
+}
