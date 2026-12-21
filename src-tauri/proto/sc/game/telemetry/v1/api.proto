@@ -11,10 +11,10 @@ service GameTelemetryService {
 message TelemetryStreamRequest {}
 
 message TelemetryStreamResponse {
-  VehicleFrame vehicle = 1;
-  WeaponsFrame weapons = 2;
-  EventsFrame events = 3;
-  ActorFrame actor = 4;
-  ForceFeedbackFrame force_feedback = 5;
-  TurretFrame turret = 6;
+  VehicleFrame vehicle = 3;
+  WeaponsFrame weapons = 4;
+  EventsFrame events = 5;
+  ActorFrame actor = 6;
+  ForceFeedbackFrame force_feedback = 7;
+  TurretFrame turret = 8;
 }

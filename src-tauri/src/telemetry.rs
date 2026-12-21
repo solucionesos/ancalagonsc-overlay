@@ -50,7 +50,7 @@ struct PrevFlags {
     is_landed: bool,
     coupled: bool,
     lights_on: bool,
-    shield_bucket: u8, // 100, 50, 25, 15
+    shield_alert_level: u8, // 0=nominal, 1=minor(25/50), 2=major(15)
 }
 
 pub fn start_telemetry_worker(
@@ -81,10 +81,12 @@ pub fn start_telemetry_worker(
                     })
             };
 
-            let key = if !manual_key.trim().is_empty() {
-                manual_key
+            // Priorizar la clave real de attributes.xml si existe; usar manual_key como respaldo
+            let auto_key = read_telemetry_passphrase(&sc_folder).unwrap_or_default();
+            let key = if !auto_key.is_empty() {
+                auto_key
             } else {
-                read_telemetry_passphrase(&sc_folder).unwrap_or_default()
+                manual_key
             };
 
             match GameTelemetryServiceClient::connect(endpoint.clone()).await {
@@ -99,85 +101,139 @@ pub fn start_telemetry_worker(
                     match client.telemetry_stream(req).await {
                         Ok(resp) => {
                             let mut stream = resp.into_inner();
-                            while let Ok(Some(frame)) = stream.message().await {
-                                let mut snap = TelemetrySnapshot {
-                                    connected: true,
-                                    ..Default::default()
-                                };
+                            let mut snap = TelemetrySnapshot {
+                                connected: true,
+                                health_pct: 100.0,
+                                oxygen_pct: 100.0,
+                                shield_pct: 100.0,
+                                ..Default::default()
+                            };
+                            let _ = app.emit("telemetry:frame", &snap);
 
-                                if let Some(actor) = frame.actor {
-                                    if let Some(v) = actor.vitals {
-                                        if let Some(h) = v.health {
-                                            snap.health_pct = if h.max > 0.0 {
-                                                (h.current / h.max * 100.0).clamp(0.0, 100.0)
-                                            } else {
-                                                100.0
-                                            };
+                            loop {
+                                match stream.message().await {
+                                    Ok(Some(frame)) => {
+                                        snap.connected = true;
+                                        snap.last_error.clear();
+                                        snap.in_combat = false;
+
+                                        // Eventos discretos nativos de Star Citizen
+                                        if let Some(ev_frame) = frame.events {
+                                            for ev in ev_frame.events {
+                                                match ev.r#type {
+                                                    2 => fire_event(&app, &config, &audio, "muerte_pj"),
+                                                    3 => fire_event(&app, &config, &audio, "piloto_sentado"),
+                                                    6 => fire_event(&app, &config, &audio, "hermano_caido"),
+                                                    _ => {}
+                                                }
+                                            }
                                         }
-                                        if let Some(o) = v.oxygen {
-                                            snap.oxygen_pct = if o.max > 0.0 {
-                                                (o.current / o.max * 100.0).clamp(0.0, 100.0)
-                                            } else {
-                                                100.0
-                                            };
+
+                                        if let Some(actor) = frame.actor {
+                                            if let Some(v) = actor.vitals {
+                                                if let Some(h) = v.health {
+                                                    snap.health_pct = if h.max > 0.0 {
+                                                        (h.current / h.max * 100.0).clamp(0.0, 100.0)
+                                                    } else {
+                                                        100.0
+                                                    };
+                                                }
+                                                if let Some(o) = v.oxygen {
+                                                    snap.oxygen_pct = if o.max > 0.0 {
+                                                        (o.current / o.max * 100.0).clamp(0.0, 100.0)
+                                                    } else {
+                                                        100.0
+                                                    };
+                                                }
+                                            }
+                                            if let Some(st) = actor.state {
+                                                // 3 = ACTOR_LOCOMOTION_STATE_SEATED
+                                                snap.pilot_seated = st.locomotion == 3 || !st.seat_name.trim().is_empty();
+                                            }
                                         }
-                                    }
-                                    if let Some(st) = actor.state {
-                                        snap.pilot_seated = !st.seat_name.trim().is_empty();
-                                    }
-                                }
 
-                                if let Some(ff) = frame.force_feedback {
-                                    if ff.gunfire {
-                                        snap.in_combat = true;
-                                    }
-                                }
-
-                                if let Some(vehicle) = frame.vehicle {
-                                    if let Some(vs) = vehicle.state {
-                                        snap.ship_name = vs.name;
-                                        snap.manufacturer = vs.manufacturer;
-                                        snap.lights_on = vs.lights_enabled;
-
-                                        if let Some(ann) = vs.annunciators {
-                                            if ann.hit || ann.misl {
+                                        if let Some(ff) = frame.force_feedback {
+                                            if ff.gunfire > 0.05 {
                                                 snap.in_combat = true;
                                             }
                                         }
-                                        if let Some(pw) = vs.power {
-                                            snap.power_on = pw.powerplants > 0.0;
-                                            snap.engines_on = pw.engines > 0.0;
-                                            snap.shield_pct = (pw.shield_emitters * 100.0).clamp(0.0, 100.0);
-                                        }
-                                        if let Some(fl) = vs.flight {
-                                            if let Some(fs) = fl.state {
-                                                snap.is_landed = fs.is_landed;
-                                                snap.gear_down = fs.gear;
-                                            }
-                                            if let Some(fset) = fl.settings {
-                                                if let Some(c) = fset.ifcs_coupled {
-                                                    snap.coupled = c.active || c.enabled;
+
+                                        let mut shield_alert: u8 = 0;
+
+                                        if let Some(vehicle) = frame.vehicle {
+                                            if let Some(vs) = vehicle.state {
+                                                snap.ship_name = vs.name;
+                                                snap.manufacturer = vs.manufacturer;
+                                                snap.lights_on = vs.lights_enabled;
+
+                                                if let Some(ann) = vs.annunciators {
+                                                    // 3/4 = MINOR, 5/6 = MAJOR
+                                                    if ann.hit >= 3 || ann.misl >= 3 {
+                                                        snap.in_combat = true;
+                                                    }
+                                                    shield_alert = match ann.shld {
+                                                        5 | 6 => 2,
+                                                        3 | 4 => 1,
+                                                        _ => 0,
+                                                    };
+                                                    snap.shield_pct = match ann.shld {
+                                                        1 => 100.0,
+                                                        2 => 0.0,
+                                                        3 | 4 => 35.0,
+                                                        5 | 6 => 15.0,
+                                                        _ => snap.shield_pct,
+                                                    };
+                                                }
+                                                if let Some(pw) = vs.power {
+                                                    snap.power_on = pw.powerplants;
+                                                    snap.engines_on = pw.engines;
+                                                }
+                                                if let Some(fl) = vs.flight {
+                                                    if let Some(fs) = fl.state {
+                                                        snap.is_landed = fs.is_landed;
+                                                        // 2 = DEPLOYING, 3 = DEPLOYED
+                                                        snap.gear_down = fs.gear == 2 || fs.gear == 3;
+                                                    }
+                                                    if let Some(fset) = fl.settings {
+                                                        if let Some(c) = fset.ifcs_coupled {
+                                                            snap.coupled = c.active || c.enabled;
+                                                        }
+                                                    }
+                                                    if let Some(inst) = fl.instruments {
+                                                        snap.speed = inst.speed;
+                                                        snap.altitude = inst.altitude;
+                                                        snap.heading = inst.heading;
+                                                        snap.hydrogen_fuel = inst.hydrogen_fuel;
+                                                        snap.quantum_fuel = inst.quantum_fuel;
+                                                    }
                                                 }
                                             }
-                                            if let Some(inst) = fl.instruments {
-                                                snap.speed = inst.speed;
-                                                snap.altitude = inst.altitude;
-                                                snap.heading = inst.heading;
-                                                snap.hydrogen_fuel = inst.hydrogen_fuel;
-                                                snap.quantum_fuel = inst.quantum_fuel;
-                                            }
                                         }
+
+                                        detect_transitions(
+                                            &app,
+                                            &config,
+                                            &audio,
+                                            &mut prev,
+                                            &snap,
+                                            shield_alert,
+                                        );
+                                        let _ = app.emit("telemetry:frame", &snap);
+                                    }
+                                    Ok(None) => break,
+                                    Err(err) => {
+                                        snap.connected = false;
+                                        snap.last_error = format!("Stream interrumpido: {}", err.message());
+                                        let _ = app.emit("telemetry:frame", &snap);
+                                        break;
                                     }
                                 }
-
-                                detect_transitions(&app, &config, &audio, &mut prev, &snap);
-                                let _ = app.emit("telemetry:frame", &snap);
                             }
                         }
                         Err(err) => {
                             let snap = TelemetrySnapshot {
                                 connected: false,
-                                last_error: format!("Stream gRPC no disponible: {}", err.message()),
+                                last_error: format!("gRPC auth/stream: {}", err.message()),
                                 ..Default::default()
                             };
                             let _ = app.emit("telemetry:frame", &snap);
@@ -187,7 +243,7 @@ pub fn start_telemetry_worker(
                 Err(_) => {
                     let snap = TelemetrySnapshot {
                         connected: false,
-                        last_error: "Esperando Telemetría gRPC de Star Citizen…".to_string(),
+                        last_error: "Esperando Telemetría gRPC (127.0.0.1:2942)…".to_string(),
                         ..Default::default()
                     };
                     let _ = app.emit("telemetry:frame", &snap);
@@ -195,9 +251,23 @@ pub fn start_telemetry_worker(
             }
 
             prev.initialized = false;
-            tokio::time::sleep(Duration::from_secs(4)).await;
+            tokio::time::sleep(Duration::from_secs(3)).await;
         }
     });
+}
+
+fn fire_event(
+    app: &AppHandle,
+    config: &Arc<Mutex<OverlayConfig>>,
+    audio: &Arc<CabinAudioEngine>,
+    event_id: &str,
+) {
+    let _ = app.emit("cabin:event", event_id);
+    if let Ok(cfg) = config.lock() {
+        if cfg.voice_enabled && !cfg.disabled_events.contains(event_id) {
+            let _ = audio.play_event(&cfg.voice_pack, event_id, cfg.master_volume, 3);
+        }
+    }
 }
 
 fn detect_transitions(
@@ -206,6 +276,7 @@ fn detect_transitions(
     audio: &Arc<CabinAudioEngine>,
     prev: &mut PrevFlags,
     snap: &TelemetrySnapshot,
+    shield_alert: u8,
 ) {
     if !prev.initialized {
         prev.initialized = true;
@@ -216,76 +287,83 @@ fn detect_transitions(
         prev.is_landed = snap.is_landed;
         prev.coupled = snap.coupled;
         prev.lights_on = snap.lights_on;
-        prev.shield_bucket = 100;
+        prev.shield_alert_level = shield_alert;
         return;
     }
 
-    let fire = |event_id: &str| {
-        let _ = app.emit("cabin:event", event_id);
-        if let Ok(cfg) = config.lock() {
-            if cfg.voice_enabled && !cfg.disabled_events.contains(event_id) {
-                let _ = audio.play_event(&cfg.voice_pack, event_id, cfg.master_volume, 4);
-            }
-        }
-    };
-
-    if snap.pilot_seated && !prev.pilot_seated {
-        fire("piloto_sentado");
-    }
     if snap.power_on != prev.power_on {
-        fire(if snap.power_on {
-            "energia_principal_en_linea"
-        } else {
-            "energia_principal_fuera_de_linea"
-        });
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.power_on {
+                "energia_principal_en_linea"
+            } else {
+                "energia_principal_fuera_de_linea"
+            },
+        );
     }
     if snap.engines_on != prev.engines_on {
-        fire(if snap.engines_on {
-            "motores_encendidos"
-        } else {
-            "motores_apagados"
-        });
-        if snap.engines_on && snap.power_on {
-            fire("nave_lista_para_volar");
-        }
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.engines_on {
+                "motores_encendidos"
+            } else {
+                "motores_apagados"
+            },
+        );
     }
     if snap.gear_down != prev.gear_down {
-        fire(if snap.gear_down {
-            "tren_desplegado"
-        } else {
-            "tren_recogido"
-        });
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.gear_down {
+                "tren_desplegado"
+            } else {
+                "tren_recogido"
+            },
+        );
     }
     if snap.is_landed != prev.is_landed {
-        fire(if snap.is_landed { "aterrizaje" } else { "despegue" });
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.is_landed { "aterrizaje" } else { "despegue" },
+        );
     }
     if snap.coupled != prev.coupled {
-        fire(if snap.coupled {
-            "modo_acoplado"
-        } else {
-            "modo_desacoplado"
-        });
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.coupled {
+                "modo_acoplado"
+            } else {
+                "modo_desacoplado"
+            },
+        );
     }
     if snap.lights_on != prev.lights_on {
-        fire(if snap.lights_on {
-            "luces_encendidas"
-        } else {
-            "luces_apagadas"
-        });
+        fire_event(
+            app,
+            config,
+            audio,
+            if snap.lights_on {
+                "luces_encendidas"
+            } else {
+                "luces_apagadas"
+            },
+        );
     }
-
-    if snap.power_on && snap.shield_pct > 0.0 {
-        if snap.shield_pct <= 15.0 && prev.shield_bucket > 15 {
-            prev.shield_bucket = 15;
-            fire("escudos_15");
-        } else if snap.shield_pct <= 25.0 && prev.shield_bucket > 25 {
-            prev.shield_bucket = 25;
-            fire("escudos_25");
-        } else if snap.shield_pct <= 50.0 && prev.shield_bucket > 50 {
-            prev.shield_bucket = 50;
-            fire("escudos_50");
-        } else if snap.shield_pct >= 75.0 {
-            prev.shield_bucket = 100;
+    if shield_alert > prev.shield_alert_level {
+        if shield_alert == 2 {
+            fire_event(app, config, audio, "escudos_15");
+        } else if shield_alert == 1 {
+            fire_event(app, config, audio, "escudos_25");
         }
     }
 
@@ -296,4 +374,5 @@ fn detect_transitions(
     prev.is_landed = snap.is_landed;
     prev.coupled = snap.coupled;
     prev.lights_on = snap.lights_on;
+    prev.shield_alert_level = shield_alert;
 }

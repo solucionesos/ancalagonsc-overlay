@@ -284,9 +284,14 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               <div>
                 <strong>Telemetría gRPC:</strong>{' '}
                 <span style={{ color: telemetry.connected ? 'var(--ok)' : 'var(--warn)' }}>
-                  {telemetry.connected ? 'Conectada' : 'En espera'}
+                  {telemetry.connected ? 'Conectada (2942)' : 'En espera'}
                 </span>
               </div>
+              {!telemetry.connected && telemetry.last_error && (
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 2 }}>
+                  {telemetry.last_error}
+                </div>
+              )}
               <div>
                 <strong>Game.log:</strong>{' '}
                 <span style={{ color: gameLog.log_found ? 'var(--ok)' : 'var(--warn)' }}>
