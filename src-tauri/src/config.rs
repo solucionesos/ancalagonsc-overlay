@@ -30,7 +30,7 @@ impl Default for OverlayConfig {
             overlay_opacity: 0.88,
             combat_auto_fade: true,
             ghost_hud_visible: true,
-            telemetry_endpoint: "http://127.0.0.1:50051".to_string(),
+            telemetry_endpoint: "http://127.0.0.1:2942".to_string(),
             telemetry_key: String::new(),
             sc_folder: String::new(),
             streamer_opsec_mode: false,
@@ -49,7 +49,11 @@ pub fn config_path() -> PathBuf {
 pub fn load_config() -> OverlayConfig {
     let path = config_path();
     if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(parsed) = serde_json::from_str::<OverlayConfig>(&raw) {
+        if let Ok(mut parsed) = serde_json::from_str::<OverlayConfig>(&raw) {
+            if parsed.telemetry_endpoint.contains(":50051") || parsed.telemetry_endpoint.trim().is_empty() {
+                parsed.telemetry_endpoint = "http://127.0.0.1:2942".to_string();
+                let _ = save_config(&parsed);
+            }
             return parsed;
         }
     }

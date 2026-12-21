@@ -52,8 +52,14 @@ const EMPTY_GAMELOG: GameLogState = {
 };
 
 export const App: React.FC = () => {
+  const viewMode = (() => {
+    if (typeof window === 'undefined') return 'both';
+    const v = new URLSearchParams(window.location.search).get('view');
+    if (v === 'hud' || v === 'dock') return v;
+    return 'both';
+  })();
+
   const [config, setConfig] = useState<OverlayConfig>(DEFAULT_CONFIG);
-  // Abrir el dock visible al iniciar para confirmar arranque; Esc o Alt+0 activa Modo Fantasma
   const [interactive, setInteractive] = useState<boolean>(true);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(EMPTY_TELEMETRY);
   const [gameLog, setGameLog] = useState<GameLogState>(EMPTY_GAMELOG);
@@ -134,16 +140,18 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="overlay-root">
-      <GhostHud
-        config={config}
-        telemetry={telemetry}
-        gameLog={gameLog}
-        interactive={interactive}
-        toastText={toastText}
-      />
+    <div className={`overlay-root view-${viewMode}`}>
+      {(viewMode === 'hud' || viewMode === 'both') && (
+        <GhostHud
+          config={config}
+          telemetry={telemetry}
+          gameLog={gameLog}
+          interactive={interactive}
+          toastText={toastText}
+        />
+      )}
 
-      {interactive && (
+      {(viewMode === 'dock' || (viewMode === 'both' && interactive)) && (
         <ConcilioDock
           config={config}
           telemetry={telemetry}

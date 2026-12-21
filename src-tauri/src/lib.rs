@@ -7,15 +7,20 @@ use audio::CabinAudioEngine;
 use config::{load_config, save_config, OverlayConfig};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+
+#[cfg(target_os = "windows")]
+extern "system" {
+    fn GetAsyncKeyState(v_key: i32) -> i16;
+}
 
 struct AppState {
     config: Arc<Mutex<OverlayConfig>>,
     audio: Arc<CabinAudioEngine>,
-    interactive: Mutex<bool>,
+    dock_visible: Mutex<bool>,
 }
 
 #[tauri::command]
@@ -24,10 +29,17 @@ fn get_config(state: State<'_, AppState>) -> Result<OverlayConfig, String> {
 }
 
 #[tauri::command]
-fn update_config(state: State<'_, AppState>, next: OverlayConfig) -> Result<OverlayConfig, String> {
+fn update_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    next: OverlayConfig,
+) -> Result<OverlayConfig, String> {
     save_config(&next)?;
-    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
-    *guard = next.clone();
+    {
+        let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+        *guard = next.clone();
+    }
+    let _ = app.emit("config:updated", next.clone());
     Ok(next)
 }
 
@@ -37,7 +49,7 @@ fn set_interactive_mode(
     state: State<'_, AppState>,
     interactive: bool,
 ) -> Result<bool, String> {
-    apply_interactive_mode(&app, &state, interactive)
+    apply_dock_visibility(&app, &state, interactive)
 }
 
 #[tauri::command]
@@ -51,24 +63,119 @@ fn test_cabin_voice(
     state.audio.play_event(&pack, &event_id, cfg.master_volume, 0)
 }
 
-fn apply_interactive_mode(
+fn apply_dock_visibility(
     app: &tauri::AppHandle,
     state: &AppState,
-    interactive: bool,
+    visible: bool,
 ) -> Result<bool, String> {
-    if let Ok(mut guard) = state.interactive.lock() {
-        *guard = interactive;
+    if let Ok(mut guard) = state.dock_visible.lock() {
+        *guard = visible;
     }
-    if let Some(win) = app.get_webview_window("main") {
-        // Modo Fantasma: ignore_cursor_events = true cuando NO está interactivo
-        win.set_ignore_cursor_events(!interactive)
-            .map_err(|e| e.to_string())?;
-        if interactive {
-            let _ = win.set_focus();
+    if let Some(dock) = app.get_webview_window("dock") {
+        if visible {
+            let _ = dock.show();
+            let _ = dock.set_always_on_top(true);
+            let _ = dock.set_focus();
+        } else {
+            let _ = dock.hide();
         }
     }
-    let _ = app.emit("overlay:interactive", interactive);
-    Ok(interactive)
+    let _ = app.emit("overlay:interactive", visible);
+    Ok(visible)
+}
+
+fn position_windows(app: &tauri::AppHandle) {
+    let Some(hud) = app.get_webview_window("hud") else {
+        return;
+    };
+    if let Ok(Some(monitor)) = hud.primary_monitor() {
+        let m_pos = monitor.position();
+        let m_size = monitor.size();
+
+        // HUD pasivo: tira pequeña centrada en borde superior, 100% click-through siempre
+        let hud_w = 780u32.min(m_size.width.saturating_sub(40));
+        let hud_h = 115u32;
+        let hud_x = m_pos.x + ((m_size.width as i32 - hud_w as i32) / 2);
+        let hud_y = m_pos.y + 6;
+        let _ = hud.set_size(PhysicalSize::new(hud_w, hud_h));
+        let _ = hud.set_position(PhysicalPosition::new(hud_x, hud_y));
+        let _ = hud.set_always_on_top(true);
+        let _ = hud.set_ignore_cursor_events(true);
+        let _ = hud.show();
+
+        // Dock lateral derecho: SOLO cubre 440px a la derecha; el 75%+ izquierdo va directo al juego
+        if let Some(dock) = app.get_webview_window("dock") {
+            let dock_w = 440u32.min(m_size.width.saturating_sub(40));
+            let dock_h = ((m_size.height as f32) * 0.86) as u32;
+            let dock_x = m_pos.x + (m_size.width as i32 - dock_w as i32 - 14);
+            let dock_y = m_pos.y + 52;
+            let _ = dock.set_size(PhysicalSize::new(dock_w, dock_h));
+            let _ = dock.set_position(PhysicalPosition::new(dock_x, dock_y));
+            let _ = dock.set_always_on_top(true);
+            let _ = dock.show();
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn start_win32_hotkey_poller(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        const VK_LMENU: i32 = 0xA4; // Alt Izquierdo
+        const VK_RMENU: i32 = 0xA5; // Alt Derecho
+        const VK_1: i32 = 0x31;
+        const VK_0: i32 = 0x30;
+        const VK_M: i32 = 0x4D;
+
+        let mut prev_alt1 = false;
+        let mut prev_alt0 = false;
+        let mut prev_altm = false;
+
+        loop {
+            unsafe {
+                let alt = (GetAsyncKeyState(VK_LMENU) as u16 & 0x8000) != 0
+                    || (GetAsyncKeyState(VK_RMENU) as u16 & 0x8000) != 0;
+                let k1 = (GetAsyncKeyState(VK_1) as u16 & 0x8000) != 0;
+                let k0 = (GetAsyncKeyState(VK_0) as u16 & 0x8000) != 0;
+                let km = (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
+
+                let alt1 = alt && k1;
+                let alt0 = alt && k0;
+                let altm = alt && km;
+
+                if alt1 && !prev_alt1 {
+                    let st = app.state::<AppState>();
+                    let next = !st.dock_visible.lock().map(|g| *g).unwrap_or(false);
+                    let _ = apply_dock_visibility(&app, &st, next);
+                }
+
+                if alt0 && !prev_alt0 {
+                    let st = app.state::<AppState>();
+                    let _ = apply_dock_visibility(&app, &st, false);
+                }
+
+                if altm && !prev_altm {
+                    let st = app.state::<AppState>();
+                    let updated = {
+                        if let Ok(mut cfg) = st.config.lock() {
+                            cfg.voice_enabled = !cfg.voice_enabled;
+                            let _ = save_config(&cfg);
+                            Some(cfg.clone())
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(cfg) = updated {
+                        let _ = app.emit("config:updated", cfg);
+                    }
+                }
+
+                prev_alt1 = alt1;
+                prev_alt0 = alt0;
+                prev_altm = altm;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    });
 }
 
 fn resolve_voices_root(app: &tauri::AppHandle) -> PathBuf {
@@ -87,7 +194,6 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let voices_root = resolve_voices_root(&handle);
@@ -96,26 +202,19 @@ pub fn run() {
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
                 audio: Arc::clone(&audio_engine),
-                interactive: Mutex::new(true),
+                dock_visible: Mutex::new(true),
             };
             app.manage(app_state);
 
-            // Ajustar ventana transparente al tamaño exacto del monitor principal y mostrarla visible al abrir
-            if let Some(win) = app.get_webview_window("main") {
-                if let Ok(Some(monitor)) = win.primary_monitor() {
-                    let _ = win.set_position(*monitor.position());
-                    let _ = win.set_size(*monitor.size());
-                }
-                let _ = win.set_always_on_top(true);
-                let _ = win.set_ignore_cursor_events(false);
-                let _ = win.show();
-                let _ = win.set_focus();
-            }
+            position_windows(&handle);
 
             // Icono en Bandeja del Sistema con emblema de Ancalagon
-            let toggle_item = MenuItem::with_id(app, "toggle", "Abrir / Plegar Concilio (Alt+1)", true, None::<&str>)?;
-            let ghost_item = MenuItem::with_id(app, "ghost", "Modo Fantasma (Alt+0)", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Salir de Ancalagon Overlay", true, None::<&str>)?;
+            let toggle_item =
+                MenuItem::with_id(app, "toggle", "Abrir / Ocultar Concilio (Alt+1)", true, None::<&str>)?;
+            let ghost_item =
+                MenuItem::with_id(app, "ghost", "Ocultar Dock — Modo Fantasma (Alt+0)", true, None::<&str>)?;
+            let quit_item =
+                MenuItem::with_id(app, "quit", "Salir de Ancalagon Overlay", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
@@ -128,12 +227,12 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => {
                         let st = app.state::<AppState>();
-                        let next = !st.interactive.lock().map(|g| *g).unwrap_or(false);
-                        let _ = apply_interactive_mode(app, &st, next);
+                        let next = !st.dock_visible.lock().map(|g| *g).unwrap_or(false);
+                        let _ = apply_dock_visibility(app, &st, next);
                     }
                     "ghost" => {
                         let st = app.state::<AppState>();
-                        let _ = apply_interactive_mode(app, &st, false);
+                        let _ = apply_dock_visibility(app, &st, false);
                     }
                     "quit" => {
                         app.exit(0);
@@ -142,48 +241,11 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Atajos globales: Alt+1 (Menú), Alt+0 (Modo Fantasma), Alt+M (Silenciar Voces)
-            let sc_menu = Shortcut::new(Some(Modifiers::ALT), Code::Digit1);
-            let sc_ghost = Shortcut::new(Some(Modifiers::ALT), Code::Digit0);
-            let sc_mute = Shortcut::new(Some(Modifiers::ALT), Code::KeyM);
+            // Atajos globales nativos Win32 (funcionan siempre con Star Citizen en foco)
+            #[cfg(target_os = "windows")]
+            start_win32_hotkey_poller(handle.clone());
 
-            let h1 = handle.clone();
-            let _ = handle.global_shortcut().on_shortcut(sc_menu, move |_app, _sc, ev| {
-                if ev.state() == ShortcutState::Pressed {
-                    let st = h1.state::<AppState>();
-                    let next = !st.interactive.lock().map(|g| *g).unwrap_or(false);
-                    let _ = apply_interactive_mode(&h1, &st, next);
-                }
-            });
-
-            let h0 = handle.clone();
-            let _ = handle.global_shortcut().on_shortcut(sc_ghost, move |_app, _sc, ev| {
-                if ev.state() == ShortcutState::Pressed {
-                    let st = h0.state::<AppState>();
-                    let _ = apply_interactive_mode(&h0, &st, false);
-                }
-            });
-
-            let hm = handle.clone();
-            let _ = handle.global_shortcut().on_shortcut(sc_mute, move |_app, _sc, ev| {
-                if ev.state() == ShortcutState::Pressed {
-                    let st = hm.state::<AppState>();
-                    let updated = {
-                        if let Ok(mut cfg) = st.config.lock() {
-                            cfg.voice_enabled = !cfg.voice_enabled;
-                            let _ = save_config(&cfg);
-                            Some(cfg.clone())
-                        } else {
-                            None
-                        }
-                    };
-                    if let Some(cfg) = updated {
-                        let _ = hm.emit("config:updated", cfg);
-                    }
-                }
-            });
-
-            // Iniciar Telemetría gRPC + Tailer de Game.log
+            // Iniciar Telemetría gRPC (127.0.0.1:2942 + auto-passphrase) + Tailer de Game.log
             telemetry::start_telemetry_worker(
                 handle.clone(),
                 Arc::clone(&initial_cfg),

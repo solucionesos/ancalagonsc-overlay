@@ -7,6 +7,7 @@ use tonic::Request;
 
 use crate::audio::CabinAudioEngine;
 use crate::config::OverlayConfig;
+use crate::gamelog::read_telemetry_passphrase;
 
 pub mod sc_telemetry {
     tonic::include_proto!("sc.game.telemetry.v1");
@@ -61,11 +62,29 @@ pub fn start_telemetry_worker(
         let mut prev = PrevFlags::default();
 
         loop {
-            let (endpoint, key) = {
+            let (endpoint, manual_key, sc_folder) = {
                 config
                     .lock()
-                    .map(|c| (c.telemetry_endpoint.clone(), c.telemetry_key.clone()))
-                    .unwrap_or_else(|_| ("http://127.0.0.1:50051".to_string(), String::new()))
+                    .map(|c| {
+                        (
+                            c.telemetry_endpoint.clone(),
+                            c.telemetry_key.clone(),
+                            c.sc_folder.clone(),
+                        )
+                    })
+                    .unwrap_or_else(|_| {
+                        (
+                            "http://127.0.0.1:2942".to_string(),
+                            String::new(),
+                            String::new(),
+                        )
+                    })
+            };
+
+            let key = if !manual_key.trim().is_empty() {
+                manual_key
+            } else {
+                read_telemetry_passphrase(&sc_folder).unwrap_or_default()
             };
 
             match GameTelemetryServiceClient::connect(endpoint.clone()).await {

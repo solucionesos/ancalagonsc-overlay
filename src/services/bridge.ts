@@ -9,7 +9,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   overlay_opacity: 0.88,
   combat_auto_fade: true,
   ghost_hud_visible: true,
-  telemetry_endpoint: 'http://127.0.0.1:50051',
+  telemetry_endpoint: 'http://127.0.0.1:2942',
   telemetry_key: '',
   sc_folder: '',
   streamer_opsec_mode: false,

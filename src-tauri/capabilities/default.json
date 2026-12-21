@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos mínimos para Ancalagon Overlay (Modo Fantasma, atajos globales y enlaces externos)",
-  "windows": ["main"],
+  "description": "Permisos mínimos para Ancalagon Overlay (HUD pasivo y Dock lateral)",
+  "windows": ["hud", "dock"],
   "permissions": [
     "core:default",
     "core:window:allow-set-ignore-cursor-events",

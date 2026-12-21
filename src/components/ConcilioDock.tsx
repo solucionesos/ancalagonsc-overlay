@@ -349,7 +349,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
             </div>
 
             <div className="field-group">
-              <label className="field-label">Clave Telemetría gRPC (Star Citizen)</label>
+              <label className="field-label">Clave Telemetría gRPC (Auto-detectada de attributes.xml)</label>
               <input
                 type="password"
                 className="text-input"
@@ -357,7 +357,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 onChange={(e) =>
                   onUpdateConfig({ ...config, telemetry_key: e.target.value })
                 }
-                placeholder="Pega tu clave local de telemetría…"
+                placeholder="Vacío = lee GameTelemetryPassphrase automáticamente"
               />
             </div>
 

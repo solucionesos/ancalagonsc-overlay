@@ -23,6 +23,11 @@ pub struct GameLogState {
 
 const DEFAULT_SC_PATHS: &[&str] = &[
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE",
+    r"D:\Program Files\Roberts Space Industries\StarCitizen\LIVE",
+    r"E:\Program Files\Roberts Space Industries\StarCitizen\LIVE",
+    r"E:\Games\StarCitizen\StarCitizen\LIVE",
+    r"D:\Games\StarCitizen\StarCitizen\LIVE",
+    r"C:\Games\StarCitizen\StarCitizen\LIVE",
     r"D:\Games\StarCitizen\LIVE",
     r"E:\Games\StarCitizen\LIVE",
     r"C:\Games\StarCitizen\LIVE",
@@ -30,20 +35,44 @@ const DEFAULT_SC_PATHS: &[&str] = &[
     r"E:\StarCitizen\LIVE",
 ];
 
-pub fn locate_game_log(custom_folder: &str) -> Option<PathBuf> {
+pub fn locate_live_folder(custom_folder: &str) -> Option<PathBuf> {
     if !custom_folder.trim().is_empty() {
-        let candidate = Path::new(custom_folder.trim()).join("Game.log");
-        if candidate.is_file() {
-            return Some(candidate);
+        let candidate = Path::new(custom_folder.trim());
+        if candidate.join("Game.log").is_file() {
+            return Some(candidate.to_path_buf());
         }
     }
     for base in DEFAULT_SC_PATHS {
-        let candidate = Path::new(base).join("Game.log");
-        if candidate.is_file() {
-            return Some(candidate);
+        let candidate = Path::new(base);
+        if candidate.join("Game.log").is_file() {
+            return Some(candidate.to_path_buf());
         }
     }
     None
+}
+
+pub fn locate_game_log(custom_folder: &str) -> Option<PathBuf> {
+    locate_live_folder(custom_folder).map(|dir| dir.join("Game.log"))
+}
+
+pub fn read_telemetry_passphrase(custom_folder: &str) -> Option<String> {
+    let live_dir = locate_live_folder(custom_folder)?;
+    let attr_path = live_dir
+        .join("user")
+        .join("client")
+        .join("0")
+        .join("Profiles")
+        .join("default")
+        .join("attributes.xml");
+    let raw = std::fs::read_to_string(attr_path).ok()?;
+    let re = Regex::new(r#"name="GameTelemetryPassphrase"\s+value="([^"]+)""#).ok()?;
+    let cap = re.captures(&raw)?;
+    let val = cap.get(1)?.as_str().trim();
+    if val.is_empty() {
+        None
+    } else {
+        Some(val.to_string())
+    }
 }
 
 pub fn start_gamelog_watcher(
