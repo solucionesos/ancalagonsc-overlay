@@ -8,7 +8,6 @@ import {
   bridgeTestVoice,
   bridgeUpdateConfig,
   DEFAULT_CONFIG,
-  isTauriRuntime,
   subscribeTauriEvents,
 } from './services/bridge';
 import { readCachedCatalog, syncGrimoireCatalog } from './services/grimoireApi';
@@ -54,8 +53,8 @@ const EMPTY_GAMELOG: GameLogState = {
 
 export const App: React.FC = () => {
   const [config, setConfig] = useState<OverlayConfig>(DEFAULT_CONFIG);
-  // En vista previa web (sin Tauri) abrimos el dock por defecto para facilitar pruebas visuales
-  const [interactive, setInteractive] = useState<boolean>(() => !isTauriRuntime());
+  // Abrir el dock visible al iniciar para confirmar arranque; Esc o Alt+0 activa Modo Fantasma
+  const [interactive, setInteractive] = useState<boolean>(true);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(EMPTY_TELEMETRY);
   const [gameLog, setGameLog] = useState<GameLogState>(EMPTY_GAMELOG);
   const [catalog, setCatalog] = useState<GrimoireCatalogCache | null>(() => readCachedCatalog());

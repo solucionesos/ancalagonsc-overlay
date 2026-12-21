@@ -51,7 +51,7 @@ pub fn start_gamelog_watcher(
     config: Arc<Mutex<OverlayConfig>>,
     audio: Arc<CabinAudioEngine>,
 ) {
-    tokio::spawn(async move {
+    tauri::async_runtime::spawn(async move {
         let re_shard = Regex::new(r"(?i)shard[_\s=]+([a-z0-9_-]+)").unwrap();
         let re_location = Regex::new(r"(?i)Location\[([^\]]+)\]").unwrap();
         let mut state = GameLogState::default();

@@ -57,7 +57,7 @@ pub fn start_telemetry_worker(
     config: Arc<Mutex<OverlayConfig>>,
     audio: Arc<CabinAudioEngine>,
 ) {
-    tokio::spawn(async move {
+    tauri::async_runtime::spawn(async move {
         let mut prev = PrevFlags::default();
 
         loop {

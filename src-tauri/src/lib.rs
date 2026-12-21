@@ -96,24 +96,35 @@ pub fn run() {
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
                 audio: Arc::clone(&audio_engine),
-                interactive: Mutex::new(false),
+                interactive: Mutex::new(true),
             };
             app.manage(app_state);
 
-            // Arrancar en Modo Fantasma (click-through total)
+            // Ajustar ventana transparente al tamaño exacto del monitor principal y mostrarla visible al abrir
             if let Some(win) = app.get_webview_window("main") {
-                let _ = win.set_ignore_cursor_events(true);
+                if let Ok(Some(monitor)) = win.primary_monitor() {
+                    let _ = win.set_position(*monitor.position());
+                    let _ = win.set_size(*monitor.size());
+                }
+                let _ = win.set_always_on_top(true);
+                let _ = win.set_ignore_cursor_events(false);
+                let _ = win.show();
+                let _ = win.set_focus();
             }
 
-            // Icono en Bandeja del Sistema
+            // Icono en Bandeja del Sistema con emblema de Ancalagon
             let toggle_item = MenuItem::with_id(app, "toggle", "Abrir / Plegar Concilio (Alt+1)", true, None::<&str>)?;
             let ghost_item = MenuItem::with_id(app, "ghost", "Modo Fantasma (Alt+0)", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Salir de Ancalagon Overlay", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
-            let _tray = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Ancalagon Overlay — Star Grimoire HUD")
+                .tooltip("Ancalagon Overlay — Star Grimoire HUD");
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => {
                         let st = app.state::<AppState>();
