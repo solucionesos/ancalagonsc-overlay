@@ -62,9 +62,17 @@ async function main() {
   }
 
   const manifest = JSON.parse(fs.readFileSync(SCRIPT_PATH, 'utf8'));
-  const voicesRes = await elevenFetch('/voices');
-  const voicesJson = await voicesRes.json();
-  const accountVoices = voicesJson.voices || [];
+  let accountVoices = [];
+  try {
+    const voicesRes = await elevenFetch('/voices');
+    const voicesJson = await voicesRes.json();
+    accountVoices = voicesJson.voices || [];
+  } catch (err) {
+    if (listCatalogOnly) {
+      throw err;
+    }
+    console.warn(`[Aviso] Sin permiso voices_read en la API key; usando voice_id preconfigurados (${err.message.slice(0, 90)})`);
+  }
 
   if (listCatalogOnly) {
     console.log('\n=== Voces disponibles en tu cuenta ElevenLabs ===');
