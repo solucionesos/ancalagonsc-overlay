@@ -43,7 +43,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/solucionesos/ancalagon-overlay/releases/latest/download/latest.json"
+        "https://github.com/solucionesos/ancalagonsc-overlay/releases/latest/download/latest.json"
       ]
     }
   }
