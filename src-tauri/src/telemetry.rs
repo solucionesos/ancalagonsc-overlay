@@ -201,7 +201,7 @@ fn detect_transitions(
         return;
     }
 
-    let mut fire = |event_id: &str| {
+    let fire = |event_id: &str| {
         let _ = app.emit("cabin:event", event_id);
         if let Ok(cfg) = config.lock() {
             if cfg.voice_enabled && !cfg.disabled_events.contains(event_id) {

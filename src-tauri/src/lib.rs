@@ -157,10 +157,17 @@ pub fn run() {
             let _ = handle.global_shortcut().on_shortcut(sc_mute, move |_app, _sc, ev| {
                 if ev.state() == ShortcutState::Pressed {
                     let st = hm.state::<AppState>();
-                    if let Ok(mut cfg) = st.config.lock() {
-                        cfg.voice_enabled = !cfg.voice_enabled;
-                        let _ = save_config(&cfg);
-                        let _ = hm.emit("config:updated", cfg.clone());
+                    let updated = {
+                        if let Ok(mut cfg) = st.config.lock() {
+                            cfg.voice_enabled = !cfg.voice_enabled;
+                            let _ = save_config(&cfg);
+                            Some(cfg.clone())
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(cfg) = updated {
+                        let _ = hm.emit("config:updated", cfg);
                     }
                 }
             });
