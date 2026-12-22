@@ -1,4 +1,5 @@
 mod audio;
+mod autostart;
 mod config;
 mod db;
 mod gamelog;
@@ -6,6 +7,7 @@ mod mining_ocr;
 mod telemetry;
 
 use audio::CabinAudioEngine;
+use autostart::{start_sc_process_watcher, sync_windows_autostart};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
 use mining_ocr::{capture_and_ocr_rs, RoiRect, RsScanResult};
@@ -41,6 +43,7 @@ fn update_config(
     next: OverlayConfig,
 ) -> Result<OverlayConfig, String> {
     save_config(&next)?;
+    let _ = sync_windows_autostart(next.auto_start_with_sc);
     {
         let mut guard = state.config.lock().map_err(|e| e.to_string())?;
         *guard = next.clone();
@@ -143,7 +146,7 @@ fn apply_dock_visibility(
     Ok(visible)
 }
 
-fn position_windows(app: &tauri::AppHandle) {
+fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
     let Some(hud) = app.get_webview_window("hud") else {
         return;
     };
@@ -160,7 +163,11 @@ fn position_windows(app: &tauri::AppHandle) {
         let _ = hud.set_position(PhysicalPosition::new(hud_x, hud_y));
         let _ = hud.set_always_on_top(true);
         let _ = hud.set_ignore_cursor_events(true);
-        let _ = hud.show();
+        if start_hidden {
+            let _ = hud.hide();
+        } else {
+            let _ = hud.show();
+        }
 
         // Dock lateral derecho: SOLO cubre 440px a la derecha; el 75%+ izquierdo va directo al juego
         if let Some(dock) = app.get_webview_window("dock") {
@@ -171,7 +178,11 @@ fn position_windows(app: &tauri::AppHandle) {
             let _ = dock.set_size(PhysicalSize::new(dock_w, dock_h));
             let _ = dock.set_position(PhysicalPosition::new(dock_x, dock_y));
             let _ = dock.set_always_on_top(true);
-            let _ = dock.show();
+            if start_hidden {
+                let _ = dock.hide();
+            } else {
+                let _ = dock.show();
+            }
         }
     }
 }
@@ -282,16 +293,21 @@ pub fn run() {
             let local_db = Arc::new(LocalDb::open().expect("No se pudo abrir grimoire.sqlite3"));
             let session_id = local_db.start_session().unwrap_or(1);
 
+            let watch_sc_mode = std::env::args().any(|a| a == "--watch-sc");
+            if let Ok(cfg) = initial_cfg.lock() {
+                let _ = sync_windows_autostart(cfg.auto_start_with_sc);
+            }
+
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
                 audio: Arc::clone(&audio_engine),
                 db: Arc::clone(&local_db),
                 session_id,
-                dock_visible: Mutex::new(true),
+                dock_visible: Mutex::new(!watch_sc_mode),
             };
             app.manage(app_state);
 
-            position_windows(&handle);
+            position_windows(&handle, watch_sc_mode);
 
             // Icono en Bandeja del Sistema con emblema de Ancalagon
             let toggle_item =
@@ -330,7 +346,12 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             start_win32_hotkey_poller(handle.clone());
 
-            // Iniciar Telemetría gRPC (127.0.0.1:2942 + auto-passphrase) + Tailer de Game.log
+            // Iniciar Telemetría gRPC (127.0.0.1:2942 + auto-passphrase) + Tailer de Game.log + Vigía SC
+            start_sc_process_watcher(
+                handle.clone(),
+                Arc::clone(&initial_cfg),
+                watch_sc_mode,
+            );
             telemetry::start_telemetry_worker(
                 handle.clone(),
                 Arc::clone(&initial_cfg),

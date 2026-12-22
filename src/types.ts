@@ -13,6 +13,8 @@ export interface RsScanResult {
   best_rs: number | null;
 }
 
+export type ScLaunchChannel = 'live' | 'ptu' | 'both';
+
 export interface OverlayConfig {
   grimoire_url: string;
   voice_pack: VoicePackId;
@@ -32,6 +34,8 @@ export interface OverlayConfig {
   party_room: string;
   party_callsign: string;
   party_role: string;
+  auto_start_with_sc: boolean;
+  auto_start_channel: ScLaunchChannel;
 }
 
 export interface TelemetrySnapshot {

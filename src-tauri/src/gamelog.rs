@@ -35,24 +35,62 @@ const DEFAULT_SC_PATHS: &[&str] = &[
     r"E:\StarCitizen\LIVE",
 ];
 
-pub fn locate_live_folder(custom_folder: &str) -> Option<PathBuf> {
+const DEFAULT_SC_PTU_PATHS: &[&str] = &[
+    r"C:\Program Files\Roberts Space Industries\StarCitizen\PTU",
+    r"D:\Program Files\Roberts Space Industries\StarCitizen\PTU",
+    r"E:\Program Files\Roberts Space Industries\StarCitizen\PTU",
+    r"E:\Games\StarCitizen\StarCitizen\PTU",
+    r"D:\Games\StarCitizen\StarCitizen\PTU",
+    r"C:\Games\StarCitizen\StarCitizen\PTU",
+    r"D:\Games\StarCitizen\PTU",
+    r"E:\Games\StarCitizen\PTU",
+    r"C:\StarCitizen\PTU",
+    r"D:\StarCitizen\PTU",
+    r"E:\StarCitizen\PTU",
+    r"E:\Games\StarCitizen\StarCitizen\EPTU",
+    r"C:\Program Files\Roberts Space Industries\StarCitizen\EPTU",
+];
+
+pub fn locate_live_folder_for_channel(custom_folder: &str, channel: &str) -> Option<PathBuf> {
     if !custom_folder.trim().is_empty() {
         let candidate = Path::new(custom_folder.trim());
         if candidate.join("Game.log").is_file() {
             return Some(candidate.to_path_buf());
         }
     }
-    for base in DEFAULT_SC_PATHS {
-        let candidate = Path::new(base);
-        if candidate.join("Game.log").is_file() {
-            return Some(candidate.to_path_buf());
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if channel == "live" || channel == "both" || channel.is_empty() {
+        for base in DEFAULT_SC_PATHS {
+            let p = Path::new(base);
+            if p.join("Game.log").is_file() {
+                candidates.push(p.to_path_buf());
+            }
         }
     }
-    None
+    if channel == "ptu" || channel == "both" {
+        for base in DEFAULT_SC_PTU_PATHS {
+            let p = Path::new(base);
+            if p.join("Game.log").is_file() {
+                candidates.push(p.to_path_buf());
+            }
+        }
+    }
+
+    candidates.sort_by_key(|dir| {
+        std::fs::metadata(dir.join("Game.log"))
+            .and_then(|m| m.modified())
+            .ok()
+    });
+    candidates.pop()
 }
 
-pub fn locate_game_log(custom_folder: &str) -> Option<PathBuf> {
-    locate_live_folder(custom_folder).map(|dir| dir.join("Game.log"))
+pub fn locate_live_folder(custom_folder: &str) -> Option<PathBuf> {
+    locate_live_folder_for_channel(custom_folder, "both")
+}
+
+pub fn locate_game_log_for_channel(custom_folder: &str, channel: &str) -> Option<PathBuf> {
+    locate_live_folder_for_channel(custom_folder, channel).map(|dir| dir.join("Game.log"))
 }
 
 pub fn read_telemetry_passphrase(custom_folder: &str) -> Option<String> {
@@ -88,14 +126,14 @@ pub fn start_gamelog_watcher(
         let mut current_path: Option<PathBuf> = None;
 
         loop {
-            let custom_folder = {
+            let (custom_folder, channel) = {
                 config
                     .lock()
-                    .map(|c| c.sc_folder.clone())
-                    .unwrap_or_default()
+                    .map(|c| (c.sc_folder.clone(), c.auto_start_channel.clone()))
+                    .unwrap_or_else(|_| (String::new(), "both".to_string()))
             };
 
-            let detected = locate_game_log(&custom_folder);
+            let detected = locate_game_log_for_channel(&custom_folder, &channel);
             if detected != current_path {
                 current_path = detected.clone();
                 if let Some(ref p) = current_path {

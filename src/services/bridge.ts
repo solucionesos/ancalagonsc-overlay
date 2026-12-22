@@ -34,6 +34,8 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   party_room: 'OBLIVION-ALPHA',
   party_callsign: '',
   party_role: 'Centinela del Vacío',
+  auto_start_with_sc: false,
+  auto_start_channel: 'live',
 };
 
 export function isTauriRuntime(): boolean {

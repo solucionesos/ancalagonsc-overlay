@@ -30,6 +30,14 @@ pub struct OverlayConfig {
     pub party_callsign: String,
     #[serde(default)]
     pub party_role: String,
+    #[serde(default)]
+    pub auto_start_with_sc: bool,
+    #[serde(default = "default_auto_start_channel")]
+    pub auto_start_channel: String, // "live" | "ptu" | "both"
+}
+
+fn default_auto_start_channel() -> String {
+    "live".to_string()
 }
 
 impl Default for OverlayConfig {
@@ -53,6 +61,8 @@ impl Default for OverlayConfig {
             party_room: "OBLIVION-ALPHA".to_string(),
             party_callsign: String::new(),
             party_role: "Centinela del Vacío".to_string(),
+            auto_start_with_sc: false,
+            auto_start_channel: "live".to_string(),
         }
     }
 }

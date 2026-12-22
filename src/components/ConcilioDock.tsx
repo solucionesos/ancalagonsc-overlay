@@ -470,6 +470,47 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               </label>
             </div>
 
+            <div className="status-card">
+              <label className="toggle-inline">
+                <input
+                  type="checkbox"
+                  checked={config.auto_start_with_sc}
+                  onChange={(e) =>
+                    onUpdateConfig({ ...config, auto_start_with_sc: e.target.checked })
+                  }
+                />
+                <strong style={{ color: 'var(--gold)' }}>
+                  Iniciar automáticamente al abrir Star Citizen
+                </strong>
+              </label>
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4 }}>
+                Arranca en silencio en bandeja con Windows y despliega el HUD automáticamente cuando
+                detecta <code>StarCitizen.exe</code>.
+              </div>
+              <div className="pill-row" style={{ marginTop: 8 }}>
+                {(
+                  [
+                    { id: 'live', label: 'Solo LIVE' },
+                    { id: 'ptu', label: 'Solo PTU' },
+                    { id: 'both', label: 'Ambas (LIVE + PTU)' },
+                  ] as const
+                ).map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`pill-btn ${
+                      (config.auto_start_channel || 'live') === ch.id ? 'active' : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateConfig({ ...config, auto_start_channel: ch.id })
+                    }
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="field-group">
               <label className="field-label">Clave Telemetría gRPC (Auto-detectada de attributes.xml)</label>
               <input
