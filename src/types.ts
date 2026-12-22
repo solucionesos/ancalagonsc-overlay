@@ -76,6 +76,30 @@ export interface CatalogPrice {
   price_buy: number;
 }
 
+export interface CatalogFiltersMeta {
+  // Mandatos
+  faction?: string;
+  system?: string;
+  missionType?: string;
+  guild?: string;
+  // Arcas
+  manufacturer?: string;
+  // Tecnomilagros
+  objectType?: string;
+  // Ofrendas
+  miningType?: string;
+  systems?: string[];
+  rsBase?: number;
+  // Armas
+  size?: string;
+  weaponKind?: string;
+  damageKind?: string;
+  // Módulos
+  grade?: string;
+  componentType?: string;
+  componentClass?: string;
+}
+
 export interface CatalogSearchItem {
   id: string;
   raw_id: string;
@@ -88,6 +112,7 @@ export interface CatalogSearchItem {
   parts?: CatalogPart[];
   locations?: string[];
   prices?: CatalogPrice[];
+  filters?: CatalogFiltersMeta;
 }
 
 export interface GrimoireCatalogCache {

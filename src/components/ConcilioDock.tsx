@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   Clock,
   Compass,
@@ -9,9 +8,6 @@ import {
   Flame,
   Pickaxe,
   Play,
-  Plus,
-  RefreshCw,
-  Search,
   Settings,
   Truck,
   UserCheck,
@@ -21,7 +17,6 @@ import {
 import type {
   AltarState,
   BrotherSummary,
-  CatalogCategory,
   CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
@@ -31,21 +26,12 @@ import type {
 } from '../types';
 import { CABIN_EVENTS } from '../data/cabinEvents';
 import { AltarPanel } from './AltarPanel';
+import { CodicePanel } from './CodicePanel';
 import { MiningPanel } from './MiningPanel';
 import { PyamSessionPanel } from './PyamSessionPanel';
 import { TradePanel } from './TradePanel';
 
 export type DockTab = 'codice' | 'campo' | 'altar' | 'pyam' | 'voces' | 'ajustes';
-
-const CATEGORY_LABELS: Record<CatalogCategory | 'all', string> = {
-  all: 'Todo',
-  ships: 'Arcas',
-  missions: 'Mandatos',
-  blueprints: 'Tecnomilagros',
-  resources: 'Ofrendas',
-  weapons: 'Armas',
-  components: 'Módulos',
-};
 
 interface ConcilioDockProps {
   config: OverlayConfig;
@@ -88,9 +74,6 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
 }) => {
   const [tab, setTab] = useState<DockTab>('codice');
   const [campoSubTab, setCampoSubTab] = useState<'mineria' | 'comercio'>('mineria');
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<CatalogCategory | 'all'>('all');
-  const [selectedItem, setSelectedItem] = useState<CatalogSearchItem | null>(null);
 
   useEffect(() => {
     if (requestedTab) {
@@ -98,22 +81,6 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       onRequestedTabHandled?.();
     }
   }, [requestedTab, onRequestedTabHandled]);
-
-  const results = useMemo(() => {
-    const list = catalog?.items ?? [];
-    const q = query.trim().toLowerCase();
-    return list
-      .filter((item) => {
-        if (category !== 'all' && item.category !== category) return false;
-        if (!q) return true;
-        return (
-          item.name.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.meta.toLowerCase().includes(q)
-        );
-      })
-      .slice(0, 45);
-  }, [catalog, query, category]);
 
   const toggleEvent = (eventId: string) => {
     const set = new Set(config.disabled_events);
@@ -204,161 +171,13 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       {/* Contenido */}
       <div className="dock-body">
         {tab === 'codice' && (
-          <div className="dock-section">
-            {selectedItem ? (
-              <div className="detail-panel">
-                <div className="row-between">
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => setSelectedItem(null)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  >
-                    <ArrowLeft size={13} /> Volver al Códice
-                  </button>
-                  <span className="result-tag">{CATEGORY_LABELS[selectedItem.category]}</span>
-                </div>
-
-                <h3 className="detail-title">{selectedItem.name}</h3>
-                <div className="detail-sub">{selectedItem.subtitle}</div>
-
-                {selectedItem.stats && selectedItem.stats.length > 0 && (
-                  <div className="stats-grid">
-                    {selectedItem.stats.map((st) => (
-                      <div key={st.label} className="stat-box">
-                        <span className="stat-label">{st.label}</span>
-                        <span className="stat-value">{st.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {selectedItem.description && (
-                  <p className="detail-desc">{selectedItem.description}</p>
-                )}
-
-                {selectedItem.parts && selectedItem.parts.length > 0 && (
-                  <div className="detail-block">
-                    <div className="row-between">
-                      <span className="field-label">Ofrendas requeridas</span>
-                      <button
-                        type="button"
-                        className="btn-gold-sm"
-                        onClick={() => {
-                          onAddBlueprintToAltar(selectedItem);
-                          setTab('altar');
-                        }}
-                      >
-                        <Plus size={12} /> Añadir al Altar
-                      </button>
-                    </div>
-                    <div className="results-list" style={{ marginTop: 6 }}>
-                      {selectedItem.parts.map((p, i) => (
-                        <div key={`${p.label}-${i}`} className="result-card row-between">
-                          <span>{p.label}</span>
-                          <span className="result-meta tabular-nums">×{p.amount}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selectedItem.prices && selectedItem.prices.length > 0 && (
-                  <div className="detail-block">
-                    <span className="field-label">Terminales de Compra (UEX)</span>
-                    <div className="results-list" style={{ marginTop: 6 }}>
-                      {selectedItem.prices.map((pr, i) => (
-                        <div key={`${pr.terminal}-${i}`} className="result-card row-between">
-                          <span>{pr.terminal}</span>
-                          <span className="result-meta tabular-nums">
-                            {pr.price_buy.toLocaleString('es-ES')} aUEC
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selectedItem.locations && selectedItem.locations.length > 0 && (
-                  <div className="detail-block">
-                    <span className="field-label">Ubicaciones de Extracción</span>
-                    <div className="pill-row" style={{ marginTop: 6 }}>
-                      {selectedItem.locations.map((loc) => (
-                        <span key={loc} className="pill-btn">
-                          {loc}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className="search-row">
-                  <div className="search-box">
-                    <Search size={14} />
-                    <input
-                      type="text"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Buscar nave, misión, plano, ofrenda…"
-                      autoFocus
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={onSyncCatalog}
-                    disabled={syncingCatalog}
-                    title="Sincronizar con sc.ancalagongames.com"
-                  >
-                    <RefreshCw size={14} className={syncingCatalog ? 'spin' : ''} />
-                  </button>
-                </div>
-
-                <div className="pill-row">
-                  {(Object.keys(CATEGORY_LABELS) as Array<CatalogCategory | 'all'>).map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`pill-btn ${category === cat ? 'active' : ''}`}
-                      onClick={() => setCategory(cat)}
-                    >
-                      {CATEGORY_LABELS[cat]}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="results-list">
-                  {results.length === 0 ? (
-                    <div className="empty-state">
-                      {syncingCatalog
-                        ? 'Sincronizando Códice desde sc.ancalagongames.com…'
-                        : 'Sin coincidencias. Pulsa actualizar o prueba otro término.'}
-                    </div>
-                  ) : (
-                    results.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="result-card result-clickable"
-                        onClick={() => setSelectedItem(item)}
-                      >
-                        <div className="result-top">
-                          <span className="result-name">{item.name}</span>
-                          <span className="result-tag">{CATEGORY_LABELS[item.category]}</span>
-                        </div>
-                        <div className="result-bottom">
-                          <span>{item.subtitle}</span>
-                          <span className="result-meta tabular-nums">{item.meta}</span>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <CodicePanel
+            catalog={catalog}
+            syncingCatalog={syncingCatalog}
+            onSyncCatalog={onSyncCatalog}
+            onAddBlueprintToAltar={onAddBlueprintToAltar}
+            onNavigateAltar={() => setTab('altar')}
+          />
         )}
 
         {tab === 'campo' && (

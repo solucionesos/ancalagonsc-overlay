@@ -718,3 +718,63 @@ body,
   color: var(--gold);
   background: rgba(212, 175, 55, 0.16);
 }
+
+/* ── FILTROS AVANZADOS DEL CÓDICE ── */
+.codice-filters-box {
+  padding: 0.48rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(16, 6, 7, 0.88);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+}
+
+.filter-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.codice-filters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.codice-filters-1 {
+  grid-template-columns: 1fr;
+}
+
+.codice-filters-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.filter-span-2 {
+  grid-column: span 2;
+}
+
+.filter-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.32rem 0.45rem;
+  border-radius: 5px;
+  background: rgba(10, 4, 5, 0.95);
+  border: 1px solid rgba(196, 30, 58, 0.35);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.76rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  border-color: var(--gold);
+}
+
+.filter-select option {
+  background: #120607;
+  color: var(--text);
+}
