@@ -1,6 +1,7 @@
 import type {
   GameLogState,
   OverlayConfig,
+  PartyHudState,
   RoiRect,
   RsScanResult,
   SessionRecord,
@@ -30,6 +31,9 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   grimoire_token: '',
   pyam_offset_secs: 0,
   mining_roi: DEFAULT_ROI,
+  party_room: 'OBLIVION-ALPHA',
+  party_callsign: '',
+  party_role: 'Centinela del Vacío',
 };
 
 export function isTauriRuntime(): boolean {
@@ -161,6 +165,13 @@ export async function bridgeScanMiningRs(roi?: RoiRect): Promise<RsScanResult> {
   return { raw_text: '', numbers: [], best_rs: null };
 }
 
+export async function bridgeEmitPartyHudState(payload: PartyHudState): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('emit_party_hud_state', { payload });
+  }
+}
+
 export async function subscribeTauriEvents(handlers: {
   onInteractive: (val: boolean) => void;
   onTelemetry: (snap: TelemetrySnapshot) => void;
@@ -168,6 +179,7 @@ export async function subscribeTauriEvents(handlers: {
   onCabinEvent: (eventId: string) => void;
   onConfigUpdated: (cfg: OverlayConfig) => void;
   onSwitchTab?: (tab: string) => void;
+  onPartyHudState?: (state: PartyHudState) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -180,6 +192,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<string>('cabin:event', (e) => handlers.onCabinEvent(e.payload)),
     listen<OverlayConfig>('config:updated', (e) => handlers.onConfigUpdated(e.payload)),
     listen<string>('overlay:switch_tab', (e) => handlers.onSwitchTab?.(e.payload)),
+    listen<PartyHudState>('party:hud_state', (e) => handlers.onPartyHudState?.(e.payload)),
   ]);
   return () => {
     for (const u of unsubs) u();

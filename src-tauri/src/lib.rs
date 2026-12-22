@@ -91,6 +91,20 @@ async fn scan_mining_rs(roi: RoiRect) -> Result<RsScanResult, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct PartyHudPayload {
+    connected: bool,
+    room: String,
+    count: usize,
+    critical_count: usize,
+    alert_text: Option<String>,
+}
+
+#[tauri::command]
+fn emit_party_hud_state(app: tauri::AppHandle, payload: PartyHudPayload) -> Result<(), String> {
+    app.emit("party:hud_state", payload).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn record_session_progress(
     state: State<'_, AppState>,
@@ -169,11 +183,13 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
         const VK_RMENU: i32 = 0xA5; // Alt Derecho
         const VK_1: i32 = 0x31;
         const VK_2: i32 = 0x32;
+        const VK_3: i32 = 0x33;
         const VK_0: i32 = 0x30;
         const VK_M: i32 = 0x4D;
 
         let mut prev_alt1 = false;
         let mut prev_alt2 = false;
+        let mut prev_alt3 = false;
         let mut prev_alt0 = false;
         let mut prev_altm = false;
 
@@ -183,11 +199,13 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
                     || (GetAsyncKeyState(VK_RMENU) as u16 & 0x8000) != 0;
                 let k1 = (GetAsyncKeyState(VK_1) as u16 & 0x8000) != 0;
                 let k2 = (GetAsyncKeyState(VK_2) as u16 & 0x8000) != 0;
+                let k3 = (GetAsyncKeyState(VK_3) as u16 & 0x8000) != 0;
                 let k0 = (GetAsyncKeyState(VK_0) as u16 & 0x8000) != 0;
                 let km = (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
 
                 let alt1 = alt && k1;
                 let alt2 = alt && k2;
+                let alt3 = alt && k3;
                 let alt0 = alt && k0;
                 let altm = alt && km;
 
@@ -201,6 +219,12 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
                     let st = app.state::<AppState>();
                     let _ = apply_dock_visibility(&app, &st, true);
                     let _ = app.emit("overlay:switch_tab", "campo");
+                }
+
+                if alt3 && !prev_alt3 {
+                    let st = app.state::<AppState>();
+                    let _ = apply_dock_visibility(&app, &st, true);
+                    let _ = app.emit("overlay:switch_tab", "escuadra");
                 }
 
                 if alt0 && !prev_alt0 {
@@ -226,6 +250,7 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
 
                 prev_alt1 = alt1;
                 prev_alt2 = alt2;
+                prev_alt3 = alt3;
                 prev_alt0 = alt0;
                 prev_altm = altm;
             }
@@ -328,7 +353,8 @@ pub fn run() {
             db_kv_set,
             get_session_history,
             record_session_progress,
-            scan_mining_rs
+            scan_mining_rs,
+            emit_party_hud_state
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

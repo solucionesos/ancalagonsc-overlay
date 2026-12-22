@@ -11,6 +11,7 @@ import {
   Settings,
   Truck,
   UserCheck,
+  Users,
   Volume2,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import type {
   GameLogState,
   GrimoireCatalogCache,
   OverlayConfig,
+  PartyMemberState,
   SessionRecord,
   TelemetrySnapshot,
 } from '../types';
@@ -28,10 +30,18 @@ import { CABIN_EVENTS } from '../data/cabinEvents';
 import { AltarPanel } from './AltarPanel';
 import { CodicePanel } from './CodicePanel';
 import { MiningPanel } from './MiningPanel';
+import { PartyPanel } from './PartyPanel';
 import { PyamSessionPanel } from './PyamSessionPanel';
 import { TradePanel } from './TradePanel';
 
-export type DockTab = 'codice' | 'campo' | 'altar' | 'pyam' | 'voces' | 'ajustes';
+export type DockTab =
+  | 'codice'
+  | 'campo'
+  | 'escuadra'
+  | 'altar'
+  | 'pyam'
+  | 'voces'
+  | 'ajustes';
 
 interface ConcilioDockProps {
   config: OverlayConfig;
@@ -42,8 +52,18 @@ interface ConcilioDockProps {
   altar: AltarState;
   brother: BrotherSummary | null;
   sessions: SessionRecord[];
+  partyConnected: boolean;
+  partyRoom: string;
+  partyMembers: PartyMemberState[];
+  partySelfId: string;
+  beaconActive: boolean;
+  beaconNote: string;
   requestedTab?: DockTab | null;
   onRequestedTabHandled?: () => void;
+  onJoinParty: (roomCode: string) => void;
+  onLeaveParty: () => void;
+  onToggleBeacon: (active: boolean, note?: string) => void;
+  onChangeBeaconNote: (note: string) => void;
   onSyncCatalog: () => void;
   onUpdateConfig: (next: OverlayConfig) => void;
   onChangeAltar: (next: AltarState) => void;
@@ -62,8 +82,18 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   altar,
   brother,
   sessions,
+  partyConnected,
+  partyRoom,
+  partyMembers,
+  partySelfId,
+  beaconActive,
+  beaconNote,
   requestedTab,
   onRequestedTabHandled,
+  onJoinParty,
+  onLeaveParty,
+  onToggleBeacon,
+  onChangeBeaconNote,
   onSyncCatalog,
   onUpdateConfig,
   onChangeAltar,
@@ -115,14 +145,14 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         </button>
       </div>
 
-      {/* 6 Pestañas compactas */}
-      <nav className="dock-tabs dock-tabs-6">
+      {/* 7 Pestañas compactas */}
+      <nav className="dock-tabs dock-tabs-7">
         <button
           type="button"
           className={`dock-tab ${tab === 'codice' ? 'active' : ''}`}
           onClick={() => setTab('codice')}
         >
-          <BookOpen size={13} />
+          <BookOpen size={12} />
           <span>Códice</span>
         </button>
         <button
@@ -131,23 +161,32 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           onClick={() => setTab('campo')}
           title="Herramientas de Campo (Alt+2)"
         >
-          <Compass size={13} />
+          <Compass size={12} />
           <span>Campo</span>
+        </button>
+        <button
+          type="button"
+          className={`dock-tab ${tab === 'escuadra' ? 'active' : ''}`}
+          onClick={() => setTab('escuadra')}
+          title="Escuadra en Vivo (Alt+3)"
+        >
+          <Users size={12} />
+          <span>{partyConnected ? `Esc(${partyMembers.length})` : 'Escuadra'}</span>
         </button>
         <button
           type="button"
           className={`dock-tab ${tab === 'altar' ? 'active' : ''}`}
           onClick={() => setTab('altar')}
         >
-          <Flame size={13} />
-          <span>Altar{altar.entries.length > 0 ? ` (${altar.entries.length})` : ''}</span>
+          <Flame size={12} />
+          <span>Altar</span>
         </button>
         <button
           type="button"
           className={`dock-tab ${tab === 'pyam' ? 'active' : ''}`}
           onClick={() => setTab('pyam')}
         >
-          <Clock size={13} />
+          <Clock size={12} />
           <span>PYAM</span>
         </button>
         <button
@@ -155,7 +194,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           className={`dock-tab ${tab === 'voces' ? 'active' : ''}`}
           onClick={() => setTab('voces')}
         >
-          <Volume2 size={13} />
+          <Volume2 size={12} />
           <span>Voces</span>
         </button>
         <button
@@ -163,8 +202,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           className={`dock-tab ${tab === 'ajustes' ? 'active' : ''}`}
           onClick={() => setTab('ajustes')}
         >
-          <Settings size={13} />
-          <span>Sistema</span>
+          <Settings size={12} />
+          <span>Sys</span>
         </button>
       </nav>
 
@@ -206,6 +245,24 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               <TradePanel config={config} />
             )}
           </div>
+        )}
+
+        {tab === 'escuadra' && (
+          <PartyPanel
+            config={config}
+            brother={brother}
+            connected={partyConnected}
+            room={partyRoom}
+            members={partyMembers}
+            selfId={partySelfId}
+            beaconActive={beaconActive}
+            beaconNote={beaconNote}
+            onUpdateConfig={onUpdateConfig}
+            onJoin={onJoinParty}
+            onLeave={onLeaveParty}
+            onToggleBeacon={onToggleBeacon}
+            onChangeBeaconNote={onChangeBeaconNote}
+          />
         )}
 
         {tab === 'altar' && (
@@ -441,7 +498,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       </div>
 
       <footer className="dock-footer">
-        <span>Alt+1 Menú · Alt+2 Campo · Alt+0 Fantasma · Alt+M Voz</span>
+        <span>Alt+1 Menú · Alt+2 Campo · Alt+3 Escuadra · Alt+0 Fantasma</span>
         <span className="gold-text">IN NOMINI OBLIVIONIS</span>
       </footer>
     </aside>

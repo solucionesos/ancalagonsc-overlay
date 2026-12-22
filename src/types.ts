@@ -29,6 +29,9 @@ export interface OverlayConfig {
   grimoire_token: string;
   pyam_offset_secs: number;
   mining_roi: RoiRect;
+  party_room: string;
+  party_callsign: string;
+  party_role: string;
 }
 
 export interface TelemetrySnapshot {
@@ -179,4 +182,37 @@ export interface TradeRoute {
   marginPct: number;
   buyAutoLoad: boolean;
   sellAutoLoad: boolean;
+}
+
+export type PartyMemberStatus = 'ok' | 'herido' | 'critico' | 'disuelto';
+
+export interface PartyMemberState {
+  id: string;
+  name: string;
+  role: string;
+  ship_name: string;
+  location: string;
+  shard: string;
+  health_pct: number;
+  shield_pct: number;
+  oxygen_pct: number;
+  in_combat: boolean;
+  status: PartyMemberStatus;
+  rescue_beacon: boolean;
+  beacon_note?: string;
+  updated_at: number;
+}
+
+export interface PartyRoomSummary {
+  code: string;
+  count: number;
+  has_alert: boolean;
+}
+
+export interface PartyHudState {
+  connected: boolean;
+  room: string;
+  count: number;
+  critical_count: number;
+  alert_text: string | null;
 }

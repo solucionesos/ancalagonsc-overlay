@@ -3,6 +3,7 @@ import { GhostHud } from './components/GhostHud';
 import { ConcilioDock, type DockTab } from './components/ConcilioDock';
 import { CABIN_EVENTS } from './data/cabinEvents';
 import {
+  bridgeEmitPartyHudState,
   bridgeGetConfig,
   bridgeGetSessions,
   bridgeKvGet,
@@ -16,6 +17,12 @@ import {
   subscribeTauriEvents,
 } from './services/bridge';
 import {
+  leavePartyRoom,
+  sendPartyBeacon,
+  sendPartyHeartbeat,
+  subscribePartyStream,
+} from './services/partyClient';
+import {
   fetchGrimoireProfile,
   readCachedCatalog,
   syncGrimoireCatalog,
@@ -28,6 +35,9 @@ import type {
   GameLogState,
   GrimoireCatalogCache,
   OverlayConfig,
+  PartyHudState,
+  PartyMemberState,
+  PartyMemberStatus,
   SessionRecord,
   TelemetrySnapshot,
 } from './types';
@@ -88,9 +98,45 @@ export const App: React.FC = () => {
   const [requestedTab, setRequestedTab] = useState<DockTab | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
 
+  // Fase 4: Escuadra en vivo
+  const [partyHud, setPartyHud] = useState<PartyHudState | null>(null);
+  const [partyConnected, setPartyConnected] = useState(false);
+  const [partyRoom, setPartyRoom] = useState('');
+  const [partyMembers, setPartyMembers] = useState<PartyMemberState[]>([]);
+  const [beaconActive, setBeaconActive] = useState(false);
+  const [beaconNote, setBeaconNote] = useState('');
+
+  const partySelfIdRef = useRef<string>(
+    (() => {
+      if (typeof window === 'undefined') return 'pilot-local';
+      const saved = localStorage.getItem('ancalagon_party_uid');
+      if (saved) return saved;
+      const gen = `anc-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('ancalagon_party_uid', gen);
+      return gen;
+    })(),
+  );
+  const partyUnsubRef = useRef<(() => void) | null>(null);
+  const lastAlertMapRef = useRef<Record<string, number>>({});
+  const configRef = useRef<OverlayConfig>(DEFAULT_CONFIG);
+  const brotherRef = useRef<BrotherSummary | null>(null);
+  const beaconRef = useRef<{ active: boolean; note: string }>({ active: false, note: '' });
+
   const toastTimerRef = useRef<number | null>(null);
   const telemetryRef = useRef<TelemetrySnapshot>(EMPTY_TELEMETRY);
   const gameLogRef = useRef<GameLogState>(EMPTY_GAMELOG);
+
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+
+  useEffect(() => {
+    brotherRef.current = brother;
+  }, [brother]);
+
+  useEffect(() => {
+    beaconRef.current = { active: beaconActive, note: beaconNote };
+  }, [beaconActive, beaconNote]);
 
   useEffect(() => {
     telemetryRef.current = telemetry;
@@ -157,10 +203,12 @@ export const App: React.FC = () => {
       onTelemetry: setTelemetry,
       onGameLog: setGameLog,
       onConfigUpdated: setConfig,
+      onPartyHudState: setPartyHud,
       onSwitchTab: (tab) => {
         if (
           tab === 'codice' ||
           tab === 'campo' ||
+          tab === 'escuadra' ||
           tab === 'altar' ||
           tab === 'pyam' ||
           tab === 'voces' ||
@@ -258,6 +306,146 @@ export const App: React.FC = () => {
     await bridgeTestVoice(eventId, config.voice_pack, sampleText);
   };
 
+  // Fase 4: Enviar latido de telemetría a la sala de Escuadra cada 2.5s
+  const buildSelfPartyMember = useCallback((): Omit<PartyMemberState, 'updated_at'> => {
+    const tel = telemetryRef.current;
+    const gl = gameLogRef.current;
+    const cfg = configRef.current;
+    const br = brotherRef.current;
+    const hp = tel.connected ? tel.health_pct : 100;
+
+    let status: PartyMemberStatus = 'ok';
+    if (hp <= 0) status = 'disuelto';
+    else if (hp <= 30) status = 'critico';
+    else if (hp <= 70) status = 'herido';
+
+    return {
+      id: partySelfIdRef.current,
+      name: br?.display_name || cfg.party_callsign || 'Hermano del Vacío',
+      role: cfg.party_role || 'Centinela del Vacío',
+      ship_name: tel.ship_name || '',
+      location: gl.location || '',
+      shard: gl.shard || '',
+      health_pct: hp,
+      shield_pct: tel.connected ? tel.shield_pct : 100,
+      oxygen_pct: tel.connected ? tel.oxygen_pct : 100,
+      in_combat: tel.in_combat,
+      status,
+      rescue_beacon: beaconRef.current.active,
+      beacon_note: beaconRef.current.active ? beaconRef.current.note : undefined,
+    };
+  }, []);
+
+  const syncHudFromRoster = useCallback(
+    (connected: boolean, roomCode: string, list: PartyMemberState[]) => {
+      const criticals = list.filter(
+        (m) => m.rescue_beacon || m.status === 'critico' || m.status === 'disuelto',
+      );
+      const firstAlert = criticals[0];
+      const alertText = firstAlert
+        ? `BALIZA VIGILIA: ${firstAlert.name} (${firstAlert.rescue_beacon ? 'SOS' : firstAlert.status.toUpperCase()})${
+            !configRef.current.streamer_opsec_mode && firstAlert.location
+              ? ` · ${firstAlert.location}`
+              : ''
+          }`
+        : null;
+      const nextHud: PartyHudState = {
+        connected,
+        room: roomCode,
+        count: list.length,
+        critical_count: criticals.length,
+        alert_text: alertText,
+      };
+      setPartyHud(nextHud);
+      void bridgeEmitPartyHudState(nextHud);
+    },
+    [],
+  );
+
+  const handleLeaveParty = useCallback(() => {
+    if (partyUnsubRef.current) {
+      partyUnsubRef.current();
+      partyUnsubRef.current = null;
+    }
+    if (partyRoom) {
+      void leavePartyRoom(configRef.current.grimoire_url, partyRoom, partySelfIdRef.current);
+    }
+    setPartyConnected(false);
+    setPartyRoom('');
+    setPartyMembers([]);
+    setBeaconActive(false);
+    syncHudFromRoster(false, '', []);
+  }, [partyRoom, syncHudFromRoster]);
+
+  const handleJoinParty = useCallback(
+    (roomCode: string) => {
+      if (partyUnsubRef.current) {
+        partyUnsubRef.current();
+        partyUnsubRef.current = null;
+      }
+      const clean = roomCode.trim().toUpperCase() || 'OBLIVION-ALPHA';
+      setPartyRoom(clean);
+
+      const unsub = subscribePartyStream(configRef.current.grimoire_url, clean, {
+        onConnectionChange: (ok) => {
+          setPartyConnected(ok);
+        },
+        onRoster: (rCode, list) => {
+          setPartyMembers(list);
+          syncHudFromRoster(true, rCode, list);
+        },
+        onRescueAlert: (_rCode, member) => {
+          if (member.id === partySelfIdRef.current) return;
+          const now = Date.now();
+          const last = lastAlertMapRef.current[member.id] || 0;
+          if (now - last < 15_000) return;
+          lastAlertMapRef.current[member.id] = now;
+
+          const loc = configRef.current.streamer_opsec_mode
+            ? ''
+            : member.location
+              ? ` en ${member.location}`
+              : '';
+          showCabinToast(`VIGILIA DE LA SANGRE VIVA: ${member.name} solicita auxilio${loc}`);
+          if (configRef.current.voice_enabled) {
+            void bridgeTestVoice(
+              'hermano_caido',
+              configRef.current.voice_pack,
+              `Alerta médica. El hermano ${member.name} roza la disolución${loc}.`,
+            );
+          }
+        },
+      });
+      partyUnsubRef.current = unsub;
+      void sendPartyHeartbeat(configRef.current.grimoire_url, clean, buildSelfPartyMember());
+    },
+    [buildSelfPartyMember, showCabinToast, syncHudFromRoster],
+  );
+
+  useEffect(() => {
+    if (!partyRoom || viewMode === 'hud') return;
+    const id = window.setInterval(() => {
+      void sendPartyHeartbeat(configRef.current.grimoire_url, partyRoom, buildSelfPartyMember());
+    }, 2500);
+    return () => window.clearInterval(id);
+  }, [partyRoom, viewMode, buildSelfPartyMember]);
+
+  const handleToggleBeacon = useCallback(
+    (active: boolean, note?: string) => {
+      setBeaconActive(active);
+      if (partyRoom) {
+        void sendPartyBeacon(
+          configRef.current.grimoire_url,
+          partyRoom,
+          partySelfIdRef.current,
+          active,
+          note,
+        );
+      }
+    },
+    [partyRoom],
+  );
+
   return (
     <div className={`overlay-root view-${viewMode}`}>
       {(viewMode === 'hud' || viewMode === 'both') && (
@@ -265,6 +453,7 @@ export const App: React.FC = () => {
           config={config}
           telemetry={telemetry}
           gameLog={gameLog}
+          partyHud={partyHud}
           interactive={interactive}
           toastText={toastText}
         />
@@ -280,8 +469,18 @@ export const App: React.FC = () => {
           altar={altar}
           brother={brother}
           sessions={sessions}
+          partyConnected={partyConnected}
+          partyRoom={partyRoom}
+          partyMembers={partyMembers}
+          partySelfId={partySelfIdRef.current}
+          beaconActive={beaconActive}
+          beaconNote={beaconNote}
           requestedTab={requestedTab}
           onRequestedTabHandled={() => setRequestedTab(null)}
+          onJoinParty={handleJoinParty}
+          onLeaveParty={handleLeaveParty}
+          onToggleBeacon={handleToggleBeacon}
+          onChangeBeaconNote={setBeaconNote}
           onSyncCatalog={() => void handleSyncCatalog(config.grimoire_url, true)}
           onUpdateConfig={(next) => void handleUpdateConfig(next)}
           onChangeAltar={(next) => void handleChangeAltar(next)}

@@ -24,6 +24,12 @@ pub struct OverlayConfig {
     pub pyam_offset_secs: i64,
     #[serde(default)]
     pub mining_roi: RoiRect,
+    #[serde(default)]
+    pub party_room: String,
+    #[serde(default)]
+    pub party_callsign: String,
+    #[serde(default)]
+    pub party_role: String,
 }
 
 impl Default for OverlayConfig {
@@ -44,6 +50,9 @@ impl Default for OverlayConfig {
             grimoire_token: String::new(),
             pyam_offset_secs: 0,
             mining_roi: RoiRect::default(),
+            party_room: "OBLIVION-ALPHA".to_string(),
+            party_callsign: String::new(),
+            party_role: "Centinela del Vacío".to_string(),
         }
     }
 }

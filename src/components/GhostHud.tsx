@@ -1,11 +1,12 @@
 import React from 'react';
-import { Shield, Volume2, VolumeX, Radio, Compass } from 'lucide-react';
-import type { GameLogState, OverlayConfig, TelemetrySnapshot } from '../types';
+import { Shield, Volume2, VolumeX, Radio, Compass, Users, AlertTriangle } from 'lucide-react';
+import type { GameLogState, OverlayConfig, PartyHudState, TelemetrySnapshot } from '../types';
 
 interface GhostHudProps {
   config: OverlayConfig;
   telemetry: TelemetrySnapshot;
   gameLog: GameLogState;
+  partyHud: PartyHudState | null;
   interactive: boolean;
   toastText: string | null;
 }
@@ -14,10 +15,11 @@ export const GhostHud: React.FC<GhostHudProps> = ({
   config,
   telemetry,
   gameLog,
+  partyHud,
   interactive,
   toastText,
 }) => {
-  if (!config.ghost_hud_visible && !toastText) return null;
+  if (!config.ghost_hud_visible && !toastText && !partyHud?.alert_text) return null;
 
   const combatDim = config.combat_auto_fade && telemetry.in_combat && !interactive;
   const opacity = combatDim ? 0.25 : Math.min(config.overlay_opacity, 0.92);
@@ -85,6 +87,21 @@ export const GhostHud: React.FC<GhostHudProps> = ({
             </div>
           )}
 
+          {partyHud?.connected && (
+            <div
+              className="ghost-chip tabular-nums"
+              style={{
+                color: partyHud.critical_count > 0 ? '#fca5a5' : 'var(--gold)',
+              }}
+            >
+              <Users size={12} />
+              <span>{partyHud.count}</span>
+              {partyHud.critical_count > 0 && (
+                <span className="ghost-crit-pill">{partyHud.critical_count} SOS</span>
+              )}
+            </div>
+          )}
+
           <div className="ghost-chip ghost-muted">
             {config.voice_enabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
             <span>{config.voice_pack === 'masculina' ? 'Crisol' : 'Oráculo'}</span>
@@ -93,11 +110,23 @@ export const GhostHud: React.FC<GhostHudProps> = ({
         </header>
       )}
 
-      {/* Toast litúrgico discreto en esquina superior izquierda (3.5s) */}
-      {toastText && (
-        <div className="ghost-toast" role="status">
-          <span className="dot-crimson" />
-          <span>{toastText}</span>
+      {/* Alerta de Baliza de Sangre o Toast litúrgico discreto */}
+      {(partyHud?.alert_text || toastText) && (
+        <div
+          className={`ghost-toast ${partyHud?.alert_text ? 'ghost-toast-rescue' : ''}`}
+          role="status"
+        >
+          {partyHud?.alert_text ? (
+            <>
+              <AlertTriangle size={14} style={{ color: '#fca5a5', flexShrink: 0 }} />
+              <span>{partyHud.alert_text}</span>
+            </>
+          ) : (
+            <>
+              <span className="dot-crimson" />
+              <span>{toastText}</span>
+            </>
+          )}
         </div>
       )}
     </>
