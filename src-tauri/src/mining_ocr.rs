@@ -1,8 +1,18 @@
 use serde::{Deserialize, Serialize};
-use std::os::windows::process::CommandExt;
-use std::process::Command;
 
-const CREATE_NO_WINDOW: u32 = 0x08000000;
+#[cfg(target_os = "windows")]
+use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+#[cfg(target_os = "windows")]
+use windows::Media::Ocr::OcrEngine;
+#[cfg(target_os = "windows")]
+use windows::Security::Cryptography::CryptographicBuffer;
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::HWND;
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Gdi::{
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RoiRect {
@@ -31,79 +41,38 @@ pub struct RsScanResult {
     pub best_rs: Option<u32>,
 }
 
-/// Captura una región rectangular de la pantalla y ejecuta Windows.Media.Ocr
-/// de forma nativa sin dependencias externas ni ventanas visibles.
+/// Captura una región rectangular de pantalla con Win32 GDI y ejecuta WinRT `Windows.Media.Ocr`
+/// 100% en memoria en Rust (sin PowerShell, sin archivos temporales en disco).
+#[cfg(target_os = "windows")]
 pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
     let x = roi.x.max(0);
     let y = roi.y.max(0);
     let w = roi.width.clamp(40, 1600);
     let h = roi.height.clamp(30, 1200);
 
-    let ps_script = format!(
-        r#"
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    let bgra_pixels = capture_screen_bgra(x, y, w, h)?;
 
-$bmp = New-Object System.Drawing.Bitmap({w}, {h})
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen({x}, {y}, 0, 0, $bmp.Size)
-$g.Dispose()
+    let ibuf = CryptographicBuffer::CreateFromByteArray(&bgra_pixels)
+        .map_err(|e| format!("Error creando buffer OCR: {}", e))?;
+    let sbmp = SoftwareBitmap::CreateCopyFromBuffer(&ibuf, BitmapPixelFormat::Bgra8, w, h)
+        .map_err(|e| format!("Error creando SoftwareBitmap: {}", e))?;
 
-$tmp = Join-Path $env:TEMP ('ancalagon_rs_' + [guid]::NewGuid().ToString('N') + '.png')
-$bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
-$bmp.Dispose()
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|e| format!("OCR de Windows no disponible: {}", e))?;
+    let ocr_res = engine
+        .RecognizeAsync(&sbmp)
+        .map_err(|e| format!("Error iniciando RecognizeAsync: {}", e))?
+        .get()
+        .map_err(|e| format!("Error ejecutando OCR: {}", e))?;
 
-try {{
-  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
-  $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
-  $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime]
-  $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType=WindowsRuntime]
-  $null = [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    let raw_text = ocr_res
+        .Text()
+        .map(|hstr| hstr.to_string())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
 
-  $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
-    $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and
-    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-  }} | Select-Object -First 1
-
-  function AwaitWinRT($op, $type) {{
-    $asTask.MakeGenericMethod($type).Invoke($null, @($op)).GetAwaiter().GetResult()
-  }}
-
-  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-  if ($null -eq $engine) {{ throw 'OCR de Windows no disponible.' }}
-
-  $file = AwaitWinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
-  $stream = AwaitWinRT ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-  $decoder = AwaitWinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-  $sbmp = AwaitWinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-  $res = AwaitWinRT ($engine.RecognizeAsync($sbmp)) ([Windows.Media.Ocr.OcrResult])
-  Write-Output $res.Text
-}} finally {{
-  if (Test-Path $tmp) {{ Remove-Item -Force $tmp -ErrorAction SilentlyContinue }}
-}}
-"#,
-        x = x,
-        y = y,
-        w = w,
-        h = h
-    );
-
-    let out = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("No se pudo iniciar OCR de Windows: {}", e))?;
-
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("Error OCR: {}", err.trim()));
-    }
-
-    let raw_text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     let numbers = extract_rs_candidates(&raw_text);
-    // Las firmas mineras válidas de naves en SC están en [3100..65000] (múltiplos de 3170..4300)
     let best_rs = numbers
         .iter()
         .copied()
@@ -116,6 +85,81 @@ try {{
     })
 }
 
+#[cfg(target_os = "windows")]
+fn capture_screen_bgra(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
+    unsafe {
+        let hdc_screen = GetDC(HWND(std::ptr::null_mut()));
+        if hdc_screen.is_invalid() {
+            return Err("No se pudo obtener DC de pantalla".to_string());
+        }
+
+        let hdc_mem = CreateCompatibleDC(hdc_screen);
+        if hdc_mem.is_invalid() {
+            ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
+            return Err("No se pudo crear DC compatible".to_string());
+        }
+
+        let hbitmap = CreateCompatibleBitmap(hdc_screen, w, h);
+        if hbitmap.is_invalid() {
+            let _ = DeleteDC(hdc_mem);
+            ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
+            return Err("No se pudo crear bitmap compatible".to_string());
+        }
+
+        let old_obj = SelectObject(hdc_mem, hbitmap);
+        let blt_ok = BitBlt(hdc_mem, 0, 0, w, h, hdc_screen, x, y, SRCCOPY).is_ok();
+
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h, // top-down DIB para coincidir con Bgra8 de WinRT
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut pixels = vec![0u8; (w as usize) * (h as usize) * 4];
+        let lines = if blt_ok {
+            GetDIBits(
+                hdc_mem,
+                hbitmap,
+                0,
+                h as u32,
+                Some(pixels.as_mut_ptr() as *mut _),
+                &mut bmi,
+                DIB_RGB_COLORS,
+            )
+        } else {
+            0
+        };
+
+        SelectObject(hdc_mem, old_obj);
+        let _ = DeleteObject(hbitmap);
+        let _ = DeleteDC(hdc_mem);
+        ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
+
+        if !blt_ok || lines == 0 {
+            return Err("Falló la captura de pantalla GDI".to_string());
+        }
+
+        // Asegurar canal alpha opaco (0xFF) para máxima precisión de Windows.Media.Ocr
+        for px in pixels.chunks_exact_mut(4) {
+            px[3] = 255;
+        }
+
+        Ok(pixels)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn capture_and_ocr_rs(_roi: &RoiRect) -> Result<RsScanResult, String> {
+    Err("OCR nativo solo disponible en Windows".to_string())
+}
+
 fn extract_rs_candidates(text: &str) -> Vec<u32> {
     let mut nums = Vec::new();
     let mut current = String::new();
@@ -123,7 +167,6 @@ fn extract_rs_candidates(text: &str) -> Vec<u32> {
         if ch.is_ascii_digit() {
             current.push(ch);
         } else if ch == ',' || ch == '.' {
-            // Ignora separadores de miles como "6,340"
             continue;
         } else if !current.is_empty() {
             if let Ok(v) = current.parse::<u32>() {
