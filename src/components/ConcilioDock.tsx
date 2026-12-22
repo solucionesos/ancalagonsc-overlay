@@ -309,7 +309,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                   onClick={() => onUpdateConfig({ ...config, voice_pack: 'femenina' })}
                 >
                   <strong>El Oráculo del Vacío</strong>
-                  <span>Femenina · Clara y Solemne</span>
+                  <span>Femenina · Táctica estilo EVA</span>
                 </button>
               </div>
             </div>

@@ -6,154 +6,155 @@
       "preferred_catalog_names": ["Alberto Rodríguez", "Alejandro Durán", "Juan Carlos", "Daniel", "Adam"],
       "fallback_voice_id": "onwK4e9ZLuTAKqWW03F9",
       "voice_settings": {
-        "stability": 0.72,
-        "similarity_boost": 0.82,
-        "style": 0.25,
+        "stability": 0.78,
+        "similarity_boost": 0.84,
+        "style": 0.18,
         "use_speaker_boost": true
       }
     },
     "femenina": {
-      "title": "El Oráculo del Vacío",
-      "preferred_catalog_names": ["Adriana Angel", "Cristina Campos", "Charlotte", "Rachel"],
-      "fallback_voice_id": "XB0fDUnXU5powFXDhCwa",
+      "title": "El Oráculo del Vacío (EVA)",
+      "preferred_catalog_names": ["Alice", "Lily", "Aria", "Charlotte"],
+      "fallback_voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+      "eva_fx": true,
       "voice_settings": {
-        "stability": 0.74,
-        "similarity_boost": 0.84,
-        "style": 0.22,
+        "stability": 0.92,
+        "similarity_boost": 0.88,
+        "style": 0.04,
         "use_speaker_boost": true
       }
     }
   },
   "events": {
     "piloto_sentado": [
-      "El trono de mando responde. Que el Vacío guíe tu pulso.",
-      "Enlace neural establecido. In Nomini Oblivionis.",
-      "El Arca reconoce a su timonel. Bienvenido al puente."
+      "Enlace neural activo.",
+      "Trono de mando en línea.",
+      "Bienvenido, Hermano. In Nomini Oblivionis."
     ],
     "energia_principal_en_linea": [
-      "Núcleo despierto. Los sistemas beben de la oscuridad.",
-      "Energía principal en línea. El Arca respira.",
-      "Reactor principal activo. Todos los circuitos responden."
+      "Energía principal en línea.",
+      "Núcleo activo.",
+      "Sistemas en línea."
     ],
     "energia_principal_fuera_de_linea": [
-      "Sistemas en silencio. El Arca descansa.",
-      "Energía principal fuera de línea. Oscuridad en el puente.",
-      "Núcleo sellado. Todo vuelve a la quietud."
+      "Energía fuera de línea.",
+      "Núcleo apagado.",
+      "Sistemas en silencio."
     ],
     "motores_encendidos": [
-      "Propulsores encendidos. Lista para quebrar el horizonte.",
-      "Motores en línea. El empuje obedece.",
-      "Ignición confirmada. Los conductos arden."
+      "Propulsores en línea.",
+      "Motores activos.",
+      "Ignición confirmada."
     ],
     "motores_apagados": [
-      "Propulsores apagados. Silencio en los conductos.",
-      "Motores en reposo. Deriva controlada.",
+      "Propulsores apagados.",
+      "Motores fuera de línea.",
       "Impulso detenido."
     ],
     "nave_lista_para_volar": [
-      "Todos los sellos verificados. El Arca está lista para el Vacío.",
-      "Sistemas nominales. Puedes abrir camino hacia la entropía.",
-      "Preparación completada. El espacio aguarda."
+      "Arca lista para el Vacío.",
+      "Sistemas nominales.",
+      "Lista para despegar."
     ],
     "tren_desplegado": [
-      "Tren de aterrizaje desplegado.",
-      "Soportes extendidos. Preparada para contacto.",
-      "Tren abajo. Descenso autorizado."
+      "Tren desplegado.",
+      "Tren abajo.",
+      "Soportes extendidos."
     ],
     "tren_recogido": [
-      "Tren recogido. Suelta la tierra.",
-      "Soportes sellados. Perfil limpio para el Vacío.",
-      "Tren arriba."
+      "Tren recogido.",
+      "Tren arriba.",
+      "Soportes sellados."
     ],
     "despegue": [
-      "Ascenso confirmado. Abandonamos la superficie.",
-      "Despegue completado. El cielo se abre.",
-      "El Arca se eleva hacia la oscuridad."
+      "Despegue confirmado.",
+      "Ascenso iniciado.",
+      "Abandonando superficie."
     ],
     "aterrizaje": [
-      "Contacto en plataforma. El Arca ha descendido.",
-      "Aterrizaje confirmado. Peso asentado.",
-      "Superficie asegurada."
+      "Aterrizaje confirmado.",
+      "Contacto en plataforma.",
+      "Arca asegurada."
     ],
     "modo_acoplado": [
-      "Vuelo acoplado. Control estabilizado.",
-      "Asistencia de vector en línea.",
-      "Modo acoplado activo."
+      "Modo acoplado.",
+      "Vuelo acoplado activo.",
+      "Vector estabilizado."
     ],
     "modo_desacoplado": [
-      "Vuelo desacoplado. Cabalga la entropía.",
-      "Inercia libre. Sin cadenas del sistema.",
-      "Modo desacoplado activo."
+      "Modo desacoplado.",
+      "Vuelo desacoplado activo.",
+      "Inercia libre."
     ],
     "luces_encendidas": [
-      "Focos proyectados sobre la penumbra.",
-      "Iluminación exterior en línea.",
-      "Luces encendidas."
+      "Luces encendidas.",
+      "Focos activos.",
+      "Iluminación en línea."
     ],
     "luces_apagadas": [
-      "Luces extintas. Regresamos a la sombra.",
-      "Iluminación sellada. Perfil discreto.",
-      "Luces apagadas."
+      "Luces apagadas.",
+      "Focos extintos.",
+      "Perfil oscuro."
     ],
     "solicitud_hangar_enviada": [
-      "Llamado enviado al control de plataforma.",
-      "Solicitud de hangar transmitida.",
-      "Esperando apertura del umbral."
+      "Solicitud de hangar enviada.",
+      "Llamando a control.",
+      "Hangar solicitado."
     ],
     "solicitud_hangar_completada": [
-      "Puertas del hangar concedidas. Procede al descenso.",
-      "Plataforma asignada. Acceso abierto.",
-      "Control concede entrada. Sigue las balizas."
+      "Hangar concedido.",
+      "Acceso autorizado.",
+      "Plataforma asignada."
     ],
     "cola_hangar": [
-      "Espera en turno de hangar. Mantén la calma en el umbral.",
-      "Tráfico en plataforma. En cola de acceso.",
-      "Turno de hangar registrado. Aguarda autorización."
+      "En cola de hangar.",
+      "Espera de plataforma.",
+      "Turno registrado."
     ],
     "escudos_50": [
-      "Escudos a la mitad. La presión aumenta.",
-      "Cincuenta por ciento de barrera.",
-      "Escudos reducidos a la mitad."
+      "Escudos al cincuenta.",
+      "Barrera a la mitad.",
+      "Escudos cincuenta por ciento."
     ],
     "escudos_25": [
-      "Alerta: escudos al veinticinco por ciento. El blindaje queda expuesto.",
-      "Barrera en nivel bajo. Veinticinco por ciento restante.",
-      "Atención: escudos debilitados al veinticinco por ciento."
+      "Alerta: escudos al veinticinco.",
+      "Escudos bajos.",
+      "Blindaje expuesto."
     ],
     "escudos_15": [
-      "Crítico: escudos en fallo inminente. Maniobra evasiva.",
-      "Barrera al quince por ciento. El casco está en peligro.",
-      "Alerta crítica de escudos. Quince por ciento."
+      "Crítico: escudos al quince.",
+      "Fallo de escudos inminente.",
+      "Alerta crítica de barrera."
     ],
     "armisticio_entrada": [
-      "Entrando en zona de armisticio. Armas selladas.",
-      "Tregua impuesta por el orden. Armamento bloqueado.",
-      "Zona de armisticio activa."
+      "Zona de armisticio. Armas selladas.",
+      "Entrando en armisticio.",
+      "Armamento bloqueado."
     ],
     "armisticio_salida": [
-      "Abandonas el armisticio. El orden ya no finge protegerte.",
-      "Zona libre. Armas liberadas.",
-      "Fuera de armisticio. Mantén la vigilia."
+      "Fuera de armisticio. Armas libres.",
+      "Armisticio finalizado.",
+      "Armamento liberado."
     ],
     "monitorizado_entrada": [
-      "Sector vigilado por los Custodios del Orden.",
-      "Entrando en espacio monitorizado. Observan cada señal.",
-      "Enlace satelital detectado. Sector bajo vigilancia."
+      "Espacio monitorizado.",
+      "Sector bajo vigilancia.",
+      "Enlace satelital detectado."
     ],
     "monitorizado_salida": [
-      "Fuera de vigilancia. El espacio es nuestro.",
-      "Sin cobertura de los Custodios. Silencio absoluto.",
-      "Abandonas espacio monitorizado."
+      "Fuera de vigilancia.",
+      "Sin cobertura satelital.",
+      "Espacio libre."
     ],
     "muerte_pj": [
-      "Disolución en el Vacío confirmada. La ceniza recuerda tu nombre.",
-      "El pulso se extingue. Que el Abismo guarde tu memoria.",
-      "Disolución registrada. In Nomini Oblivionis."
+      "Disolución confirmada.",
+      "Pulso extinguido.",
+      "Disolución en el Vacío."
     ],
     "hermano_caido": [
-      "Un Hermano roza la Disolución. Vigilia de la Sangre Viva, responde.",
-      "Alerta médica de escuadra. Un Hermano requiere extracción.",
-      "Señal crítica en la formación. Aún no es su hora."
+      "Alerta Vigilia: Hermano caído.",
+      "Señal crítica en escuadra.",
+      "Hermano requiere extracción."
     ]
   }
 }

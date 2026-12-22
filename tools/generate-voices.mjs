@@ -11,6 +11,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+function hasFfmpeg() {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function applyEvaFx(filePath) {
+  const tmpOut = `${filePath}.eva.mp3`;
+  // Filtro sutil estilo NOD EVA: banda de intercomunicador táctico + leve modulación metálica limpia
+  const filter =
+    'highpass=f=210,lowpass=f=5200,acompressor=threshold=-16dB:ratio=3.5:attack=5:release=60,chorus=0.75:0.85:16:0.12:0.25:1.1,volume=1.15';
+  execFileSync(
+    'ffmpeg',
+    ['-y', '-i', filePath, '-af', filter, '-codec:a', 'libmp3lame', '-b:a', '128k', tmpOut],
+    { stdio: 'ignore' },
+  );
+  fs.renameSync(tmpOut, filePath);
+}
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const SCRIPT_PATH = path.join(ROOT, 'tools', 'voices-script.json');
@@ -102,6 +125,11 @@ async function main() {
     }
   }
 
+  const ffmpegAvailable = hasFfmpeg();
+  if (ffmpegAvailable) {
+    console.log('[Audio FX] ffmpeg detectado: se aplicará filtro táctico NOD EVA al perfil con eva_fx=true.');
+  }
+
   const targetPacks = packArg ? [packArg] : Object.keys(manifest.profiles);
   let generated = 0;
   let skipped = 0;
@@ -125,7 +153,15 @@ async function main() {
         const relKey = `${pack}/${eventId}/${fileName}`;
         const hash = crypto
           .createHash('sha256')
-          .update(JSON.stringify({ voiceId, model: manifest.model_id, text, settings: profileCfg.voice_settings }))
+          .update(
+            JSON.stringify({
+              voiceId,
+              model: manifest.model_id,
+              text,
+              settings: profileCfg.voice_settings,
+              eva_fx: Boolean(profileCfg.eva_fx && ffmpegAvailable),
+            }),
+          )
           .digest('hex');
 
         if (cache[relKey] === hash && fs.existsSync(filePath)) {
@@ -146,6 +182,9 @@ async function main() {
 
         const buf = Buffer.from(await audioRes.arrayBuffer());
         fs.writeFileSync(filePath, buf);
+        if (profileCfg.eva_fx && ffmpegAvailable) {
+          applyEvaFx(filePath);
+        }
         cache[relKey] = hash;
         generated += 1;
         fs.writeFileSync(CACHE_PATH, JSON.stringify(cache, null, 2));
