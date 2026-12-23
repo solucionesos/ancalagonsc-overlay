@@ -588,9 +588,9 @@ export const App: React.FC = () => {
     [partyRoom],
   );
 
-  // Sprint 2: Detección de salto Quantum Travel (invalida fix como stale)
+  // Sprint 2: Detección de salto Quantum Travel (incluye Spline QT orbital > 1,600 m/s)
   useEffect(() => {
-    if (telemetry.in_quantum || telemetry.speed > 10_000) {
+    if (telemetry.in_quantum || telemetry.speed > 1_600) {
       if (locationFix && !staleQt) {
         setStaleQt(true);
       }
@@ -637,7 +637,7 @@ export const App: React.FC = () => {
         const dt = Math.min(2.0, Math.max(0, (now - drPosRef.current.lastTs) / 1000));
         drPosRef.current.lastTs = now;
 
-        if (!staleQt && tel.connected && !tel.is_landed && tel.speed > 2 && tel.speed < 5000) {
+        if (!staleQt && tel.connected && !tel.is_landed && tel.speed > 2 && tel.speed <= 1_600) {
           const stepM = tel.speed * dt;
           const next = stepDeadReckoning(
             drPosRef.current.latDeg,

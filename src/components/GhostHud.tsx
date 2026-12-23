@@ -84,15 +84,20 @@ const CompassTape: React.FC<{ heading: number; navHud: NavHudState }> = ({ headi
       <div className="compass-meta">
         <span className="gold-text">{Math.round(hdg).toString().padStart(3, '0')}°</span>
         <span>→ {navHud.target_label}</span>
-        <span style={{ color: navHud.arrived ? 'var(--ok)' : 'var(--gold)' }}>
-          {navHud.arrived ? 'EN OBJETIVO' : formatDistance(navHud.distance_m)}
-        </span>
-        {!navHud.arrived && navHud.eta_seconds != null && (
-          <span className="ghost-muted">ETA {formatEta(navHud.eta_seconds)}</span>
-        )}
-        {navHud.stale_qt && <span className="ghost-crit-pill">STALE QT</span>}
-        {!navHud.stale_qt && navHud.drift_m > 500 && (
-          <span className="ghost-warn-pill">DERIVA {Math.round(navHud.drift_m)}m</span>
+        {navHud.stale_qt ? (
+          <span className="ghost-crit-pill">SALTO QT · Haz /showlocation</span>
+        ) : (
+          <>
+            <span style={{ color: navHud.arrived ? 'var(--ok)' : 'var(--gold)' }}>
+              {navHud.arrived ? 'EN OBJETIVO' : formatDistance(navHud.distance_m)}
+            </span>
+            {!navHud.arrived && navHud.eta_seconds != null && (
+              <span className="ghost-muted">ETA {formatEta(navHud.eta_seconds)}</span>
+            )}
+            {navHud.drift_m > 500 && (
+              <span className="ghost-warn-pill">DERIVA {Math.round(navHud.drift_m)}m</span>
+            )}
+          </>
         )}
       </div>
     </div>

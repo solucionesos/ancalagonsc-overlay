@@ -121,7 +121,8 @@ pub fn start_telemetry_worker(
                                         snap.connected = true;
                                         snap.last_error.clear();
                                         snap.in_combat = false;
-                                        snap.in_quantum = snap.speed > 10_000.0;
+                                        // Ninguna nave en vuelo normal supera ~1,500 m/s; >1,600 m/s incluye Spline QT orbital
+                                        snap.in_quantum = snap.speed > 1_600.0;
 
                                         // Eventos discretos nativos de Star Citizen
                                         if let Some(ev_frame) = frame.events {
