@@ -27,6 +27,9 @@ const BODY_SPECS: Record<string, { radiusKm: number; omKm: number }> = {
   'pyro iv': { radiusKm: 650, omKm: 935 },
   'pyro v': { radiusKm: 6500, omKm: 9350 },
   terminus: { radiusKm: 1000, omKm: 1437 },
+  'nyx i': { radiusKm: 1000, omKm: 1437 },
+  'delamar (levski)': { radiusKm: 75, omKm: 150 },
+  delamar: { radiusKm: 75, omKm: 150 },
 };
 
 export function getBodySpecs(bodyName: string, omKmHint?: number | null): {
