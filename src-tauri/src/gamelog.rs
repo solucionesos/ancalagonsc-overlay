@@ -121,9 +121,19 @@ pub fn start_gamelog_watcher(
     tauri::async_runtime::spawn(async move {
         let re_shard = Regex::new(r"(?i)shard[_\s=]+([a-z0-9_-]+)").unwrap();
         let re_location = Regex::new(r"(?i)Location\[([^\]]+)\]").unwrap();
+        let re_arm_in = Regex::new(r"(?i)\barmistice\b.*\b(enter|entered|entering)\b|\b(enter|entered|entering)\b.*\barmistice\b").unwrap();
+        let re_arm_out = Regex::new(r"(?i)\barmistice\b.*\b(exit|exited|leave|leaving|left)\b|\b(exit|exited|leave|leaving|left)\b.*\barmistice\b").unwrap();
+        let re_mon_in = Regex::new(r"(?i)\bmonitored\s+space\b.*\b(enter|entered|entering)\b|\b(enter|entered|entering)\b.*\bmonitored\s+space\b").unwrap();
+        let re_mon_out = Regex::new(r"(?i)\bmonitored\s+space\b.*\b(exit|exited|leave|leaving|left)\b|\b(exit|exited|leave|leaving|left)\b.*\bmonitored\s+space\b").unwrap();
+        let re_atc_req = Regex::new(r"(?i)(<[^>]*\batc\b[^>]*>.*\brequest\b|\b(atc|landing)\b.*\b(landing\s*request|request\s*landing|docking\s*request|requesting\s*landing)\b)").unwrap();
+        let re_atc_ok = Regex::new(r"(?i)(<[^>]*\batc\b[^>]*>.*\b(granted|assigned|approved)\b|\b(landing\s*pad|hangar\s*bay)\b.*\b(granted|assigned)\b)").unwrap();
+        let re_hangar_q = Regex::new(r"(?i)(<[^>]*\batc\b[^>]*>.*\bqueue\b|\bhangar\b.*\bqueue\s*(position|entered|added)\b)").unwrap();
+        let re_actor_death = Regex::new(r"(?i)<actor death>").unwrap();
+
         let mut state = GameLogState::default();
         let mut offset: u64 = 0;
         let mut current_path: Option<PathBuf> = None;
+        let mut in_menu = false;
 
         loop {
             let (custom_folder, channel) = {
@@ -172,27 +182,43 @@ pub fn start_gamelog_watcher(
                                         state.location = cap[1].to_string();
                                     }
 
+                                    // Detectar transición Menú Principal <-> Juego para evitar alertas en menú
+                                    if lower.contains("cfrontendcontroller")
+                                        || lower.contains("entering main menu")
+                                        || lower.contains("return to main menu")
+                                    {
+                                        in_menu = true;
+                                    } else if lower.contains("loading screen for") && lower.contains("closed") {
+                                        in_menu = false;
+                                    }
+
+                                    // Ignorar estadísticas de motor y líneas en menú principal
+                                    if in_menu || lower.contains("<population manager stats>") {
+                                        line.clear();
+                                        continue;
+                                    }
+
                                     let mut event_to_fire: Option<&str> = None;
 
-                                    if lower.contains("armistice") && lower.contains("enter") {
+                                    if re_arm_in.is_match(&line) {
                                         state.in_armistice = true;
                                         event_to_fire = Some("armisticio_entrada");
-                                    } else if lower.contains("armistice") && (lower.contains("exit") || lower.contains("leave")) {
+                                    } else if re_arm_out.is_match(&line) {
                                         state.in_armistice = false;
                                         event_to_fire = Some("armisticio_salida");
-                                    } else if lower.contains("monitored") && lower.contains("enter") {
+                                    } else if re_mon_in.is_match(&line) {
                                         state.in_monitored_space = true;
                                         event_to_fire = Some("monitorizado_entrada");
-                                    } else if lower.contains("monitored") && (lower.contains("exit") || lower.contains("leave")) {
+                                    } else if re_mon_out.is_match(&line) {
                                         state.in_monitored_space = false;
                                         event_to_fire = Some("monitorizado_salida");
-                                    } else if lower.contains("atc") && lower.contains("request") {
+                                    } else if re_atc_req.is_match(&line) {
                                         event_to_fire = Some("solicitud_hangar_enviada");
-                                    } else if lower.contains("atc") && (lower.contains("granted") || lower.contains("assigned")) {
+                                    } else if re_atc_ok.is_match(&line) {
                                         event_to_fire = Some("solicitud_hangar_completada");
-                                    } else if lower.contains("hangar") && lower.contains("queue") {
+                                    } else if re_hangar_q.is_match(&line) {
                                         event_to_fire = Some("cola_hangar");
-                                    } else if lower.contains("actor death") || lower.contains("killed by") {
+                                    } else if re_actor_death.is_match(&line) {
                                         event_to_fire = Some("muerte_pj");
                                     }
 
