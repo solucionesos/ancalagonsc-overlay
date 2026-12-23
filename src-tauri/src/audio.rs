@@ -102,8 +102,8 @@ impl CabinAudioEngine {
             guard.insert(event_id.to_string(), now);
         }
 
-        let _ = pack;
-        let dir = self.voices_root.join("eva").join(event_id);
+        let pack_folder = if pack == "eva_es" { "eva_es" } else { "eva" };
+        let dir = self.voices_root.join(pack_folder).join(event_id);
         if !dir.is_dir() {
             return Ok(false);
         }

@@ -1,0 +1,169 @@
+{
+  "model_id": "eleven_multilingual_v2",
+  "profiles": {
+    "eva_es": {
+      "title": "Oblivion EVA (ES)",
+      "preferred_catalog_names": ["Ancalagon NOD EVA"],
+      "fallback_voice_id": "IhSFwBYgl2vX2rvR8gj0",
+      "eva_fx": "v2_fast60",
+      "voice_settings": {
+        "stability": 0.88,
+        "similarity_boost": 0.90,
+        "style": 0.05,
+        "use_speaker_boost": true
+      }
+    }
+  },
+  "events": {
+    "piloto_sentado": [
+      "Enlace neural activo.",
+      "Interfaz de mando en línea.",
+      "Bienvenido. In Nomini Oblivionis."
+    ],
+    "energia_principal_en_linea": [
+      "Energía principal en línea.",
+      "Núcleo activo.",
+      "Sistemas en línea."
+    ],
+    "energia_principal_fuera_de_linea": [
+      "Energía fuera de línea.",
+      "Núcleo apagado.",
+      "Sistemas fuera de línea."
+    ],
+    "motores_encendidos": [
+      "Motores en línea.",
+      "Propulsores activos.",
+      "Ignición confirmada."
+    ],
+    "motores_apagados": [
+      "Motores fuera de línea.",
+      "Propulsores apagados.",
+      "Impulso detenido."
+    ],
+    "nave_lista_para_volar": [
+      "Arca lista para despliegue.",
+      "Todos los sistemas nominales.",
+      "Autorizada para el Vacío."
+    ],
+    "tren_desplegado": [
+      "Tren desplegado.",
+      "Tren abajo.",
+      "Soportes extendidos."
+    ],
+    "tren_recogido": [
+      "Tren recogido.",
+      "Tren arriba.",
+      "Soportes asegurados."
+    ],
+    "despegue": [
+      "Despegue confirmado.",
+      "Ascenso iniciado.",
+      "Abandonando superficie."
+    ],
+    "aterrizaje": [
+      "Aterrizaje confirmado.",
+      "Contacto en plataforma.",
+      "Arca asegurada."
+    ],
+    "modo_acoplado": [
+      "Modo acoplado activo.",
+      "Asistencia de vuelo en línea.",
+      "Vector estabilizado."
+    ],
+    "modo_desacoplado": [
+      "Modo desacoplado activo.",
+      "Asistencia de vuelo fuera de línea.",
+      "Inercia libre."
+    ],
+    "luces_encendidas": [
+      "Luces encendidas.",
+      "Focos activos.",
+      "Iluminación en línea."
+    ],
+    "luces_apagadas": [
+      "Luces apagadas.",
+      "Focos extintos.",
+      "Perfil oscuro activo."
+    ],
+    "solicitud_hangar_enviada": [
+      "Solicitud de hangar enviada.",
+      "Contactando control de vuelo.",
+      "Acceso de hangar solicitado."
+    ],
+    "solicitud_hangar_completada": [
+      "Hangar asignado.",
+      "Autorización concedida.",
+      "Procede a plataforma."
+    ],
+    "cola_hangar": [
+      "Cola de hangar activa.",
+      "Esperando plataforma.",
+      "Turno registrado."
+    ],
+    "escudos_50": [
+      "Escudos al cincuenta por ciento.",
+      "Barrera a la mitad.",
+      "Alerta: escudos al cincuenta."
+    ],
+    "escudos_25": [
+      "Alerta: escudos al veinticinco por ciento.",
+      "Escudos bajos.",
+      "Blindaje expuesto."
+    ],
+    "escudos_15": [
+      "Crítico: escudos al quince por ciento.",
+      "Fallo de escudos inminente.",
+      "Alerta crítica de barrera."
+    ],
+    "armisticio_entrada": [
+      "Zona de armisticio. Armas bloqueadas.",
+      "Entrando en armisticio.",
+      "Armamento fuera de línea."
+    ],
+    "armisticio_salida": [
+      "Fuera de armisticio. Armas libres.",
+      "Armisticio despejado.",
+      "Armamento en línea."
+    ],
+    "monitorizado_entrada": [
+      "Espacio monitorizado.",
+      "Satélite detectado.",
+      "Sector bajo vigilancia."
+    ],
+    "monitorizado_salida": [
+      "Fuera de vigilancia.",
+      "Señal satelital perdida.",
+      "Sector sin vigilancia."
+    ],
+    "muerte_pj": [
+      "Disolución en el Vacío confirmada.",
+      "Signos vitales terminados.",
+      "Unidad perdida. In Nomini Oblivionis."
+    ],
+    "hermano_caido": [
+      "Alerta médica: Hermano caído.",
+      "Baja crítica en escuadra.",
+      "Alerta Vigilia: extracción requerida."
+    ],
+    "gpws_pull_up": [
+      "¡Terreno! ¡Asciende!",
+      "¡Asciende! ¡Impacto inminente!",
+      "Alerta: terreno al frente, ¡asciende!"
+    ],
+    "gpws_sink_rate": [
+      "Alerta: tasa de descenso.",
+      "Descenso excesivo.",
+      "Precaución: descenso rápido."
+    ],
+    "gpws_too_low": [
+      "Precaución: terreno muy bajo.",
+      "Alerta de baja altitud.",
+      "Altitud mínima."
+    ],
+    "ubicacion_registrada": [
+      "Coordenadas fijadas.",
+      "Posición registrada.",
+      "Coordenadas planetarias adquiridas."
+    ]
+  }
+}

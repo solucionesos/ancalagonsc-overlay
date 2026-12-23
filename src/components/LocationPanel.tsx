@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   Check,
   Compass,
   Copy,
@@ -9,6 +10,7 @@ import {
   Navigation,
   Send,
   Sun,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -18,11 +20,12 @@ import {
   formatEta,
   getBodySpecs,
 } from '../services/navigation';
-import type { LocationFix, NavMode, NavTarget, RouteSolution, SquadWaypointKind } from '../types';
+import type { LocationFix, NavMode, NavTarget, RouteSolution, SavedPoi, SquadWaypointKind } from '../types';
 
 interface LocationPanelProps {
   lastFix: LocationFix | null;
   history: LocationFix[];
+  savedPois: SavedPoi[];
   navTarget: NavTarget | null;
   navMode: NavMode;
   routeSolution: RouteSolution | null;
@@ -32,6 +35,8 @@ interface LocationPanelProps {
   partyRoom: string;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
+  onSavePoi: (target: NavTarget) => void;
+  onDeletePoi: (id: string) => void;
   onShareWaypoint: (target: NavTarget, kind?: SquadWaypointKind) => Promise<void>;
   onSubmitManual: (text: string) => Promise<void>;
 }
@@ -56,6 +61,7 @@ function formatFixSummary(fix: LocationFix): string {
 export const LocationPanel: React.FC<LocationPanelProps> = ({
   lastFix,
   history,
+  savedPois,
   navTarget,
   navMode,
   routeSolution,
@@ -65,6 +71,8 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   partyRoom,
   onSetNavTarget,
   onSetNavMode,
+  onSavePoi,
+  onDeletePoi,
   onShareWaypoint,
   onSubmitManual,
 }) => {
@@ -251,7 +259,7 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               <div className="muted-sm" style={{ marginBottom: 4 }}>
                 Publicar Waypoint en Nexo Estelar (Sala {partyRoom || 'OBLIVION-ALPHA'}):
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.9fr auto', gap: '0.3rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.78fr auto auto', gap: '0.28rem' }}>
                 <input
                   type="text"
                   className="text-input"
@@ -271,6 +279,17 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                   <option value="extraction">Extracción</option>
                   <option value="target">Objetivo</option>
                 </select>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  title="Guardar como Punto de Interés personal (POI)"
+                  onClick={() => {
+                    onSavePoi(createTargetFromFix(lastFix, wpName.trim() || undefined));
+                    setWpName('');
+                  }}
+                >
+                  <Bookmark size={11} style={{ marginRight: 2 }} /> POI
+                </button>
                 <button
                   type="button"
                   className="btn-gold-sm"
@@ -341,6 +360,14 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                 Destino: {navTarget.label}
               </strong>
               <div style={{ display: 'inline-flex', gap: 4 }}>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => onSavePoi(navTarget)}
+                  title="Guardar este destino en Mis Puntos de Interés"
+                >
+                  <Bookmark size={11} />
+                </button>
                 {partyConnected && (
                   <button
                     type="button"
@@ -462,6 +489,63 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Mis Puntos de Interés (POIs personales guardados en SQLite) */}
+      <div className="status-card">
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <span
+            className="field-label"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <Bookmark size={13} /> MIS PUNTOS DE INTERÉS ({savedPois.length})
+          </span>
+        </div>
+        {savedPois.length === 0 ? (
+          <div className="muted-sm">
+            Guarda tus ubicaciones favoritas (vetas, búnkeres, bases) pulsando <strong>POI</strong>{' '}
+            para fijarlas como destino en 1 clic cuando quieras.
+          </div>
+        ) : (
+          <div className="results-list">
+            {savedPois.map((poi) => (
+              <div key={poi.id} className="result-card row-between">
+                <div style={{ minWidth: 0 }}>
+                  <div className="result-name">{poi.label}</div>
+                  <div className="muted-sm tabular-nums">
+                    {poi.bodyName} · {poi.scar} · {poi.latDeg.toFixed(2)}°, {poi.lonDeg.toFixed(2)}°
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn-gold-sm"
+                    title="Fijar como destino de navegación"
+                    onClick={() => onSetNavTarget(poi)}
+                  >
+                    <Navigation size={11} /> Ir
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    title={`Enviar al Nexo Estelar (${partyRoom || 'OBLIVION-ALPHA'})`}
+                    onClick={() => void onShareWaypoint(poi, 'rally')}
+                  >
+                    <Send size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    title="Eliminar POI"
+                    onClick={() => onDeletePoi(poi.id)}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

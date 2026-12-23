@@ -1,4 +1,4 @@
-export type VoicePackId = 'eva';
+export type VoicePackId = 'eva' | 'eva_es';
 
 export interface RoiRect {
   x: number;
@@ -300,6 +300,11 @@ export interface NavTarget {
   altM: number;
   scar: string;
   omKm?: number | null;
+}
+
+export interface SavedPoi extends NavTarget {
+  id: string;
+  createdAt: number;
 }
 
 export interface RouteSolution {

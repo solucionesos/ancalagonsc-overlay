@@ -30,6 +30,7 @@ import type {
   OverlayConfig,
   PartyMemberState,
   RouteSolution,
+  SavedPoi,
   SessionRecord,
   SquadWaypoint,
   SquadWaypointKind,
@@ -71,6 +72,7 @@ interface ConcilioDockProps {
   beaconNote: string;
   locationFix: LocationFix | null;
   locationHistory: LocationFix[];
+  savedPois: SavedPoi[];
   navTarget: NavTarget | null;
   navMode: NavMode;
   routeSolution: RouteSolution | null;
@@ -78,6 +80,8 @@ interface ConcilioDockProps {
   driftM: number;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
+  onSavePoi: (target: NavTarget) => void;
+  onDeletePoi: (id: string) => void;
   onShareWaypoint: (target: NavTarget, kind?: SquadWaypointKind) => Promise<void>;
   onDeleteWaypoint: (waypointId: string) => void;
   onSubmitShowLocation: (text: string) => Promise<void>;
@@ -114,6 +118,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   beaconNote,
   locationFix,
   locationHistory,
+  savedPois,
   navTarget,
   navMode,
   routeSolution,
@@ -121,6 +126,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   driftM,
   onSetNavTarget,
   onSetNavMode,
+  onSavePoi,
+  onDeletePoi,
   onShareWaypoint,
   onDeleteWaypoint,
   onSubmitShowLocation,
@@ -269,7 +276,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           onClick={() => setTab('pyam')}
         >
           <Clock size={12} />
-          <span>PYAM</span>
+          <span>Bitácora</span>
         </button>
         <button
           type="button"
@@ -337,6 +344,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               <LocationPanel
                 lastFix={locationFix}
                 history={locationHistory}
+                savedPois={savedPois}
                 navTarget={navTarget}
                 navMode={navMode}
                 routeSolution={routeSolution}
@@ -346,6 +354,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 partyRoom={partyRoom || config.party_room || 'OBLIVION-ALPHA'}
                 onSetNavTarget={onSetNavTarget}
                 onSetNavMode={onSetNavMode}
+                onSavePoi={onSavePoi}
+                onDeletePoi={onDeletePoi}
                 onShareWaypoint={onShareWaypoint}
                 onSubmitManual={onSubmitShowLocation}
               />
@@ -388,27 +398,39 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
 
         {tab === 'pyam' && (
           <PyamSessionPanel
-            config={config}
             telemetry={telemetry}
             sessions={sessions}
-            onAdjustPyamOffset={(delta) =>
-              onUpdateConfig({
-                ...config,
-                pyam_offset_secs: (config.pyam_offset_secs || 0) + delta,
-              })
-            }
-            onResetPyamOffset={() =>
-              onUpdateConfig({ ...config, pyam_offset_secs: 0 })
-            }
           />
         )}
 
         {tab === 'voces' && (
           <div className="dock-section">
             <div className="field-group">
+              <label className="field-label">Idioma de Voces — Oblivion EVA</label>
+              <div className="voice-grid">
+                <button
+                  type="button"
+                  className={`voice-card ${config.voice_pack !== 'eva_es' ? 'active' : ''}`}
+                  onClick={() => onUpdateConfig({ ...config, voice_pack: 'eva' })}
+                >
+                  <strong>English (EVA)</strong>
+                  <span>Original táctico NOD EVA</span>
+                </button>
+                <button
+                  type="button"
+                  className={`voice-card ${config.voice_pack === 'eva_es' ? 'active' : ''}`}
+                  onClick={() => onUpdateConfig({ ...config, voice_pack: 'eva_es' })}
+                >
+                  <strong>Español (EVA)</strong>
+                  <span>Rápido (+60%) · Estilo EVA</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="field-group">
               <div className="row-between">
                 <label className="field-label">
-                  Volumen de Cabina — Oblivion EVA ({Math.round(config.master_volume * 100)}%)
+                  Volumen de Cabina ({Math.round(config.master_volume * 100)}%)
                 </label>
                 <label className="toggle-inline">
                   <input
@@ -435,6 +457,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
             <div className="events-list">
               {CABIN_EVENTS.map((ev) => {
                 const enabled = !config.disabled_events.includes(ev.id);
+                const sampleText = config.voice_pack === 'eva_es' ? ev.sampleEs : ev.sample;
                 return (
                   <div key={ev.id} className="event-row">
                     <label className="event-check">
@@ -445,14 +468,14 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                       />
                       <div>
                         <div className="event-name">{ev.label}</div>
-                        <div className="event-sample">“{ev.sample}”</div>
+                        <div className="event-sample">“{sampleText}”</div>
                       </div>
                     </label>
                     <button
                       type="button"
                       className="icon-btn"
                       title="Probar voz"
-                      onClick={() => onTestVoice(ev.id, ev.sample)}
+                      onClick={() => onTestVoice(ev.id, sampleText)}
                     >
                       <Play size={13} />
                     </button>

@@ -215,7 +215,7 @@ export const GhostHud: React.FC<GhostHudProps> = ({
 
           <div className="ghost-chip ghost-muted">
             {config.voice_enabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
-            <span>EVA</span>
+            <span>{config.voice_pack === 'eva_es' ? 'EVA ES' : 'EVA EN'}</span>
             <span className="ghost-kbd">{config.hotkey_toggle_overlay || 'Alt+1'}</span>
           </div>
         </header>

@@ -54,6 +54,7 @@ import type {
   PartyMemberState,
   PartyMemberStatus,
   RouteSolution,
+  SavedPoi,
   SessionRecord,
   SquadWaypoint,
   SquadWaypointKind,
@@ -61,6 +62,7 @@ import type {
 } from './types';
 
 const ALTAR_KV_KEY = 'altar_state_v1';
+const POIS_KV_KEY = 'saved_pois_v1';
 const EMPTY_ALTAR: AltarState = { entries: [], collected: {} };
 
 const EMPTY_TELEMETRY: TelemetrySnapshot = {
@@ -120,6 +122,7 @@ export const App: React.FC = () => {
   const [toastText, setToastText] = useState<string | null>(null);
   const [locationFix, setLocationFix] = useState<LocationFix | null>(null);
   const [locationHistory, setLocationHistory] = useState<LocationFix[]>([]);
+  const [savedPois, setSavedPois] = useState<SavedPoi[]>([]);
 
   // Sprint 2: Navegador de rutas, Dead Reckoning y Quantum Travel stale
   const [navTarget, setNavTarget] = useState<NavTarget | null>(null);
@@ -224,14 +227,16 @@ export const App: React.FC = () => {
   // Carga inicial desde SQLite + sc.ancalagongames.com
   useEffect(() => {
     void (async () => {
-      const [cfg, cachedCat, savedAltar] = await Promise.all([
+      const [cfg, cachedCat, savedAltar, storedPois] = await Promise.all([
         bridgeGetConfig(),
         readCachedCatalog(),
         bridgeKvGet<AltarState>(ALTAR_KV_KEY),
+        bridgeKvGet<SavedPoi[]>(POIS_KV_KEY),
       ]);
       setConfig(cfg);
       if (cachedCat) setCatalog(cachedCat);
       if (savedAltar) setAltar(savedAltar);
+      if (Array.isArray(storedPois)) setSavedPois(storedPois);
       void refreshSessions();
       void refreshLocationHistory();
       void handleSyncCatalog(cfg.grimoire_url, false);
@@ -497,7 +502,11 @@ export const App: React.FC = () => {
             `${wp.source === 'web' ? 'NEXO ESTELAR' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
           );
           if (configRef.current.voice_enabled) {
-            void bridgeTestVoice('ubicacion_registrada', 'eva', 'Coordinates locked.');
+            void bridgeTestVoice(
+              'ubicacion_registrada',
+              configRef.current.voice_pack,
+              configRef.current.voice_pack === 'eva_es' ? 'Coordenadas fijadas.' : 'Coordinates locked.',
+            );
           }
         },
         onRescueAlert: (_rCode, member) => {
@@ -587,6 +596,31 @@ export const App: React.FC = () => {
     },
     [partyRoom],
   );
+
+  const handleSavePoi = useCallback(
+    (target: NavTarget) => {
+      const nextItem: SavedPoi = {
+        ...target,
+        id: `poi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now(),
+      };
+      setSavedPois((prev) => {
+        const next = [nextItem, ...prev].slice(0, 60);
+        void bridgeKvSet(POIS_KV_KEY, next);
+        return next;
+      });
+      showCabinToast(`POI guardado: ${target.label}`);
+    },
+    [showCabinToast],
+  );
+
+  const handleDeletePoi = useCallback((id: string) => {
+    setSavedPois((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      void bridgeKvSet(POIS_KV_KEY, next);
+      return next;
+    });
+  }, []);
 
   // Sprint 2: Detección de salto Quantum Travel (incluye Spline QT orbital > 1,600 m/s)
   useEffect(() => {
@@ -724,6 +758,7 @@ export const App: React.FC = () => {
           beaconNote={beaconNote}
           locationFix={locationFix}
           locationHistory={locationHistory}
+          savedPois={savedPois}
           navTarget={navTarget}
           navMode={navMode}
           routeSolution={routeSolution}
@@ -731,6 +766,8 @@ export const App: React.FC = () => {
           driftM={driftM}
           onSetNavTarget={setNavTarget}
           onSetNavMode={setNavMode}
+          onSavePoi={handleSavePoi}
+          onDeletePoi={handleDeletePoi}
           onShareWaypoint={handleShareWaypoint}
           onDeleteWaypoint={handleDeleteWaypoint}
           onSubmitShowLocation={handleSubmitShowLocation}

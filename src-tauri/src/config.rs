@@ -97,7 +97,7 @@ pub fn load_config() -> OverlayConfig {
                 parsed.telemetry_endpoint = "http://127.0.0.1:2942".to_string();
                 let _ = save_config(&parsed);
             }
-            if parsed.voice_pack != "eva" {
+            if parsed.voice_pack != "eva" && parsed.voice_pack != "eva_es" {
                 parsed.voice_pack = "eva".to_string();
                 let _ = save_config(&parsed);
             }
