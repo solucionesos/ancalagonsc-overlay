@@ -3,6 +3,7 @@ import { GhostHud } from './components/GhostHud';
 import { ConcilioDock, type DockTab } from './components/ConcilioDock';
 import { CABIN_EVENTS } from './data/cabinEvents';
 import {
+  bridgeEmitNavHudState,
   bridgeEmitPartyHudState,
   bridgeGetConfig,
   bridgeGetLastLocationFix,
@@ -31,6 +32,11 @@ import {
   syncGrimoireCatalog,
   syncRemoteAltar,
 } from './services/grimoireApi';
+import {
+  getBodySpecs,
+  solvePlanetaryRoute,
+  stepDeadReckoning,
+} from './services/navigation';
 import type {
   AltarState,
   BrotherSummary,
@@ -38,10 +44,14 @@ import type {
   GameLogState,
   GrimoireCatalogCache,
   LocationFix,
+  NavHudState,
+  NavMode,
+  NavTarget,
   OverlayConfig,
   PartyHudState,
   PartyMemberState,
   PartyMemberStatus,
+  RouteSolution,
   SessionRecord,
   TelemetrySnapshot,
 } from './types';
@@ -106,6 +116,15 @@ export const App: React.FC = () => {
   const [toastText, setToastText] = useState<string | null>(null);
   const [locationFix, setLocationFix] = useState<LocationFix | null>(null);
   const [locationHistory, setLocationHistory] = useState<LocationFix[]>([]);
+
+  // Sprint 2: Navegador de rutas, Dead Reckoning y Quantum Travel stale
+  const [navTarget, setNavTarget] = useState<NavTarget | null>(null);
+  const [navMode, setNavMode] = useState<NavMode>('great_circle');
+  const [navHud, setNavHud] = useState<NavHudState | null>(null);
+  const [staleQt, setStaleQt] = useState(false);
+  const [driftM, setDriftM] = useState(0);
+  const drPosRef = useRef<{ latDeg: number; lonDeg: number; lastTs: number } | null>(null);
+  const [routeSolution, setRouteSolution] = useState<RouteSolution | null>(null);
 
   // Fase 4: Escuadra en vivo
   const [partyHud, setPartyHud] = useState<PartyHudState | null>(null);
@@ -223,8 +242,14 @@ export const App: React.FC = () => {
       onGameLog: setGameLog,
       onConfigUpdated: setConfig,
       onPartyHudState: setPartyHud,
+      onNavHudState: setNavHud,
       onLocationFix: (fix) => {
         setLocationFix(fix);
+        setStaleQt(false);
+        setDriftM(0);
+        drPosRef.current = fix.in_space
+          ? null
+          : { latDeg: fix.lat_deg, lonDeg: fix.lon_deg, lastTs: Date.now() };
         void bridgeGetLocationHistory().then(setLocationHistory);
         if (!configRef.current.streamer_opsec_mode) {
           const msg = fix.in_space
@@ -482,6 +507,108 @@ export const App: React.FC = () => {
     [partyRoom],
   );
 
+  // Sprint 2: Detección de salto Quantum Travel (invalida fix como stale)
+  useEffect(() => {
+    if (telemetry.in_quantum || telemetry.speed > 10_000) {
+      if (locationFix && !staleQt) {
+        setStaleQt(true);
+      }
+    }
+  }, [telemetry.in_quantum, telemetry.speed, locationFix, staleQt]);
+
+  // Sprint 2: Dead Reckoning + cálculo de ruta en vivo + sincronización a GhostHud
+  useEffect(() => {
+    if (viewMode === 'hud') return;
+    const tick = () => {
+      if (!navTarget) {
+        setRouteSolution(null);
+        const off: NavHudState = {
+          active: false,
+          target_label: '',
+          target_bearing: 0,
+          distance_m: 0,
+          eta_seconds: null,
+          arrived: false,
+          stale_qt: false,
+          drift_m: 0,
+          mode: navMode,
+        };
+        setNavHud(off);
+        void bridgeEmitNavHudState(off);
+        return;
+      }
+
+      const tel = telemetryRef.current;
+      let curLat: number | null = null;
+      let curLon: number | null = null;
+      let nextDrift = driftM;
+
+      if (locationFix && !locationFix.in_space) {
+        const specs = getBodySpecs(locationFix.body_name, locationFix.om_km);
+        if (!drPosRef.current) {
+          drPosRef.current = {
+            latDeg: locationFix.lat_deg,
+            lonDeg: locationFix.lon_deg,
+            lastTs: Date.now(),
+          };
+        }
+        const now = Date.now();
+        const dt = Math.min(2.0, Math.max(0, (now - drPosRef.current.lastTs) / 1000));
+        drPosRef.current.lastTs = now;
+
+        if (!staleQt && tel.connected && !tel.is_landed && tel.speed > 2 && tel.speed < 5000) {
+          const stepM = tel.speed * dt;
+          const next = stepDeadReckoning(
+            drPosRef.current.latDeg,
+            drPosRef.current.lonDeg,
+            tel.heading,
+            stepM,
+            specs.radiusKm,
+          );
+          drPosRef.current.latDeg = next.latDeg;
+          drPosRef.current.lonDeg = next.lonDeg;
+          nextDrift = driftM + stepM * 0.06;
+          setDriftM(nextDrift);
+        }
+        curLat = drPosRef.current.latDeg;
+        curLon = drPosRef.current.lonDeg;
+      }
+
+      if (curLat != null && curLon != null) {
+        const specs = getBodySpecs(navTarget.bodyName, navTarget.omKm);
+        const sol = solvePlanetaryRoute(
+          curLat,
+          curLon,
+          navTarget.latDeg,
+          navTarget.lonDeg,
+          specs.radiusKm,
+          navMode,
+          tel.connected ? tel.speed : 0,
+        );
+        setRouteSolution(sol);
+        const hudPayload: NavHudState = {
+          active: true,
+          target_label: navTarget.label,
+          target_bearing: sol.bearingDeg,
+          distance_m: sol.distanceM,
+          eta_seconds: sol.etaSeconds,
+          arrived: sol.arrived,
+          stale_qt: staleQt,
+          drift_m: nextDrift,
+          mode: navMode,
+        };
+        setNavHud(hudPayload);
+        void bridgeEmitNavHudState(hudPayload);
+      } else {
+        setRouteSolution(null);
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [navTarget, navMode, locationFix, staleQt, driftM, viewMode]);
+
   return (
     <div className={`overlay-root view-${viewMode}`}>
       {(viewMode === 'hud' || viewMode === 'both') && (
@@ -491,6 +618,7 @@ export const App: React.FC = () => {
           gameLog={gameLog}
           partyHud={partyHud}
           locationFix={locationFix}
+          navHud={navHud}
           interactive={interactive}
           toastText={toastText}
         />
@@ -514,6 +642,13 @@ export const App: React.FC = () => {
           beaconNote={beaconNote}
           locationFix={locationFix}
           locationHistory={locationHistory}
+          navTarget={navTarget}
+          navMode={navMode}
+          routeSolution={routeSolution}
+          staleQt={staleQt}
+          driftM={driftM}
+          onSetNavTarget={setNavTarget}
+          onSetNavMode={setNavMode}
           onSubmitShowLocation={handleSubmitShowLocation}
           requestedTab={requestedTab}
           onRequestedTabHandled={() => setRequestedTab(null)}

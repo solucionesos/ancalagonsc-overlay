@@ -62,6 +62,7 @@ export interface TelemetrySnapshot {
   coupled: boolean;
   lights_on: boolean;
   in_combat: boolean;
+  in_quantum?: boolean;
   pilot_seated: boolean;
   health_pct: number;
   oxygen_pct: number;
@@ -256,4 +257,44 @@ export interface PartyHudState {
   count: number;
   critical_count: number;
   alert_text: string | null;
+}
+
+export type NavMode = 'great_circle' | 'rhumb';
+
+export interface NavTarget {
+  label: string;
+  bodyName: string;
+  system: string;
+  latDeg: number;
+  lonDeg: number;
+  altM: number;
+  scar: string;
+  omKm?: number | null;
+}
+
+export interface RouteSolution {
+  mode: NavMode;
+  bearingDeg: number;
+  distanceM: number;
+  etaSeconds: number | null;
+  arrived: boolean;
+  gcBearingDeg: number;
+  rhumbBearingDeg: number;
+}
+
+export interface OmDistance {
+  id: string;
+  distanceKm: number;
+}
+
+export interface NavHudState {
+  active: boolean;
+  target_label: string;
+  target_bearing: number;
+  distance_m: number;
+  eta_seconds: number | null;
+  arrived: boolean;
+  stale_qt: boolean;
+  drift_m: number;
+  mode: NavMode;
 }

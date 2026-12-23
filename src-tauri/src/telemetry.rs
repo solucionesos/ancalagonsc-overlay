@@ -37,6 +37,7 @@ pub struct TelemetrySnapshot {
     pub coupled: bool,
     pub lights_on: bool,
     pub in_combat: bool,
+    pub in_quantum: bool,
     pub pilot_seated: bool,
     pub health_pct: f32,
     pub oxygen_pct: f32,
@@ -120,6 +121,7 @@ pub fn start_telemetry_worker(
                                         snap.connected = true;
                                         snap.last_error.clear();
                                         snap.in_combat = false;
+                                        snap.in_quantum = snap.speed > 10_000.0;
 
                                         // Eventos discretos nativos de Star Citizen
                                         if let Some(ev_frame) = frame.events {

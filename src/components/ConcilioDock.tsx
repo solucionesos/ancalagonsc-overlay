@@ -25,8 +25,11 @@ import type {
   GameLogState,
   GrimoireCatalogCache,
   LocationFix,
+  NavMode,
+  NavTarget,
   OverlayConfig,
   PartyMemberState,
+  RouteSolution,
   SessionRecord,
   TelemetrySnapshot,
 } from '../types';
@@ -65,6 +68,13 @@ interface ConcilioDockProps {
   beaconNote: string;
   locationFix: LocationFix | null;
   locationHistory: LocationFix[];
+  navTarget: NavTarget | null;
+  navMode: NavMode;
+  routeSolution: RouteSolution | null;
+  staleQt: boolean;
+  driftM: number;
+  onSetNavTarget: (target: NavTarget | null) => void;
+  onSetNavMode: (mode: NavMode) => void;
   onSubmitShowLocation: (text: string) => Promise<void>;
   requestedTab?: DockTab | null;
   onRequestedTabHandled?: () => void;
@@ -98,6 +108,13 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   beaconNote,
   locationFix,
   locationHistory,
+  navTarget,
+  navMode,
+  routeSolution,
+  staleQt,
+  driftM,
+  onSetNavTarget,
+  onSetNavMode,
   onSubmitShowLocation,
   requestedTab,
   onRequestedTabHandled,
@@ -312,6 +329,13 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               <LocationPanel
                 lastFix={locationFix}
                 history={locationHistory}
+                navTarget={navTarget}
+                navMode={navMode}
+                routeSolution={routeSolution}
+                staleQt={staleQt}
+                driftM={driftM}
+                onSetNavTarget={onSetNavTarget}
+                onSetNavMode={onSetNavMode}
                 onSubmitManual={onSubmitShowLocation}
               />
             )}

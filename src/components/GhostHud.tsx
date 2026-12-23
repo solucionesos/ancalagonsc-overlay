@@ -14,10 +14,12 @@ import {
 import type {
   GameLogState,
   LocationFix,
+  NavHudState,
   OverlayConfig,
   PartyHudState,
   TelemetrySnapshot,
 } from '../types';
+import { formatDistance, formatEta, normalizeBearing } from '../services/navigation';
 
 interface GhostHudProps {
   config: OverlayConfig;
@@ -25,9 +27,77 @@ interface GhostHudProps {
   gameLog: GameLogState;
   partyHud: PartyHudState | null;
   locationFix: LocationFix | null;
+  navHud: NavHudState | null;
   interactive: boolean;
   toastText: string | null;
 }
+
+const CARDINALS: Record<number, string> = {
+  0: 'N',
+  45: 'NE',
+  90: 'E',
+  135: 'SE',
+  180: 'S',
+  225: 'SW',
+  270: 'W',
+  315: 'NW',
+};
+
+const CompassTape: React.FC<{ heading: number; navHud: NavHudState }> = ({ heading, navHud }) => {
+  const hdg = normalizeBearing(heading);
+  const target = normalizeBearing(navHud.target_bearing);
+  // Diferencia angular firmada (-180..+180)
+  let delta = ((target - hdg + 540) % 360) - 180;
+  const clampedDelta = Math.max(-60, Math.min(60, delta));
+  const targetPct = 50 + (clampedDelta / 60) * 46;
+
+  // Marcas visibles cada 15° dentro de [-60°, +60°]
+  const baseTick = Math.floor(hdg / 15) * 15;
+  const ticks: Array<{ deg: number; pct: number; label: string }> = [];
+  for (let offset = -60; offset <= 75; offset += 15) {
+    const rawDeg = baseTick + offset;
+    const normDeg = normalizeBearing(rawDeg);
+    const diff = ((normDeg - hdg + 540) % 360) - 180;
+    if (Math.abs(diff) > 60) continue;
+    const pct = 50 + (diff / 60) * 46;
+    const label = CARDINALS[normDeg] ?? String(normDeg).padStart(3, '0');
+    ticks.push({ deg: normDeg, pct, label });
+  }
+
+  return (
+    <div className="compass-tape-wrap tabular-nums" aria-label="Brújula de navegación">
+      <div className="compass-track">
+        {ticks.map((t) => (
+          <div key={t.deg} className="compass-tick" style={{ left: `${t.pct}%` }}>
+            <span className={CARDINALS[t.deg] ? 'compass-cardinal' : ''}>{t.label}</span>
+          </div>
+        ))}
+        <div className="compass-center-caret" />
+        <div
+          className="compass-target-bug"
+          style={{ left: `${targetPct}%` }}
+          title={`Rumbo destino ${Math.round(target)}°`}
+        >
+          ▼
+        </div>
+      </div>
+      <div className="compass-meta">
+        <span className="gold-text">{Math.round(hdg).toString().padStart(3, '0')}°</span>
+        <span>→ {navHud.target_label}</span>
+        <span style={{ color: navHud.arrived ? 'var(--ok)' : 'var(--gold)' }}>
+          {navHud.arrived ? 'EN OBJETIVO' : formatDistance(navHud.distance_m)}
+        </span>
+        {!navHud.arrived && navHud.eta_seconds != null && (
+          <span className="ghost-muted">ETA {formatEta(navHud.eta_seconds)}</span>
+        )}
+        {navHud.stale_qt && <span className="ghost-crit-pill">STALE QT</span>}
+        {!navHud.stale_qt && navHud.drift_m > 500 && (
+          <span className="ghost-warn-pill">DERIVA {Math.round(navHud.drift_m)}m</span>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export const GhostHud: React.FC<GhostHudProps> = ({
   config,
@@ -35,6 +105,7 @@ export const GhostHud: React.FC<GhostHudProps> = ({
   gameLog,
   partyHud,
   locationFix,
+  navHud,
   interactive,
   toastText,
 }) => {
@@ -143,6 +214,11 @@ export const GhostHud: React.FC<GhostHudProps> = ({
             <span className="ghost-kbd">{config.hotkey_toggle_overlay || 'Alt+1'}</span>
           </div>
         </header>
+      )}
+
+      {/* Cinta de brújula pasiva con Dead Reckoning (solo cuando hay ruta activa) */}
+      {config.ghost_hud_visible && navHud?.active && (
+        <CompassTape heading={telemetry.heading} navHud={navHud} />
       )}
 
       {/* Alerta GPWS prioritaria, Baliza de Sangre o Toast litúrgico discreto */}

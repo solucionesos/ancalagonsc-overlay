@@ -1,6 +1,7 @@
 import type {
   GameLogState,
   LocationFix,
+  NavHudState,
   OverlayConfig,
   PartyHudState,
   RoiRect,
@@ -177,6 +178,13 @@ export async function bridgeEmitPartyHudState(payload: PartyHudState): Promise<v
   }
 }
 
+export async function bridgeEmitNavHudState(payload: NavHudState): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('emit_nav_hud_state', { payload });
+  }
+}
+
 export async function bridgeSubmitShowLocation(text: string): Promise<LocationFix> {
   if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core');
@@ -209,6 +217,7 @@ export async function subscribeTauriEvents(handlers: {
   onConfigUpdated: (cfg: OverlayConfig) => void;
   onSwitchTab?: (tab: string) => void;
   onPartyHudState?: (state: PartyHudState) => void;
+  onNavHudState?: (state: NavHudState) => void;
   onLocationFix?: (fix: LocationFix) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
@@ -223,6 +232,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<OverlayConfig>('config:updated', (e) => handlers.onConfigUpdated(e.payload)),
     listen<string>('overlay:switch_tab', (e) => handlers.onSwitchTab?.(e.payload)),
     listen<PartyHudState>('party:hud_state', (e) => handlers.onPartyHudState?.(e.payload)),
+    listen<NavHudState>('nav:hud_state', (e) => handlers.onNavHudState?.(e.payload)),
     listen<LocationFix>('location:fix', (e) => handlers.onLocationFix?.(e.payload)),
   ]);
   return () => {

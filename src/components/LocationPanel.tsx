@@ -1,10 +1,34 @@
-import React, { useState } from 'react';
-import { Check, Compass, Copy, Crosshair, Moon, Sun } from 'lucide-react';
-import type { LocationFix } from '../types';
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Compass,
+  Copy,
+  Crosshair,
+  Moon,
+  Navigation,
+  Sun,
+  X,
+} from 'lucide-react';
+import {
+  computeOmTriangulation,
+  createTargetFromFix,
+  formatDistance,
+  formatEta,
+  getBodySpecs,
+} from '../services/navigation';
+import type { LocationFix, NavMode, NavTarget, RouteSolution } from '../types';
 
 interface LocationPanelProps {
   lastFix: LocationFix | null;
   history: LocationFix[];
+  navTarget: NavTarget | null;
+  navMode: NavMode;
+  routeSolution: RouteSolution | null;
+  staleQt: boolean;
+  driftM: number;
+  onSetNavTarget: (target: NavTarget | null) => void;
+  onSetNavMode: (mode: NavMode) => void;
   onSubmitManual: (text: string) => Promise<void>;
 }
 
@@ -28,12 +52,47 @@ function formatFixSummary(fix: LocationFix): string {
 export const LocationPanel: React.FC<LocationPanelProps> = ({
   lastFix,
   history,
+  navTarget,
+  navMode,
+  routeSolution,
+  staleQt,
+  driftM,
+  onSetNavTarget,
+  onSetNavMode,
   onSubmitManual,
 }) => {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Destino manual (Lat / Lon sobre el cuerpo actual)
+  const [destLat, setDestLat] = useState('');
+  const [destLon, setDestLon] = useState('');
+  const [destLabel, setDestLabel] = useState('');
+
+  const omDistances = useMemo(() => {
+    const refTarget = navTarget;
+    if (refTarget) {
+      return computeOmTriangulation(
+        refTarget.latDeg,
+        refTarget.lonDeg,
+        refTarget.altM,
+        refTarget.bodyName,
+        refTarget.omKm,
+      );
+    }
+    if (lastFix && !lastFix.in_space) {
+      return computeOmTriangulation(
+        lastFix.lat_deg,
+        lastFix.lon_deg,
+        lastFix.alt_m,
+        lastFix.body_name,
+        lastFix.om_km,
+      );
+    }
+    return [];
+  }, [navTarget, lastFix]);
 
   const handleSubmit = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -60,19 +119,32 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
     }
   };
 
+  const handleSetManualTarget = () => {
+    const lat = Number(destLat);
+    const lon = Number(destLon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      setError('Latitud (-90..90) o Longitud (-180..180) inválida.');
+      return;
+    }
+    setError(null);
+    const bodyName = lastFix?.body_name || 'Daymar';
+    const system = lastFix?.system || 'STANTON';
+    const specs = getBodySpecs(bodyName, lastFix?.om_km);
+    onSetNavTarget({
+      label: destLabel.trim() || `${bodyName} (${lat.toFixed(1)}°, ${lon.toFixed(1)}°)`,
+      bodyName,
+      system,
+      latDeg: lat,
+      lonDeg: lon,
+      altM: 0,
+      scar: 'WPT',
+      omKm: specs.omKm,
+    });
+  };
+
   return (
     <div className="dock-section">
-      <div className="info-box">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.25rem' }}>
-          <Crosshair size={13} style={{ color: 'var(--gold)' }} />
-          <strong>Listener automático `/showlocation` activo</strong>
-        </div>
-        <div className="muted-sm">
-          Escribe <code>/showlocation</code> en el chat de Star Citizen. El overlay captura el
-          portapapeles solo cuando el juego está en foco y decodifica planeta, SCAR y ciclo solar.
-        </div>
-      </div>
-
+      {/* Posición actual (/showlocation) */}
       {lastFix ? (
         <div className="location-card">
           <div className="row-between" style={{ marginBottom: '0.35rem' }}>
@@ -83,6 +155,15 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               </div>
               <div className="muted-sm">
                 {lastFix.source === 'clipboard' ? 'Captura automática SC' : 'Entrada manual'}
+                {staleQt ? (
+                  <span style={{ color: '#fca5a5', marginLeft: 6, fontWeight: 700 }}>
+                    · STALE (Salto QT)
+                  </span>
+                ) : driftM > 500 ? (
+                  <span style={{ color: 'var(--warn)', marginLeft: 6, fontWeight: 700 }}>
+                    · Deriva {Math.round(driftM)}m
+                  </span>
+                ) : null}
               </div>
             </div>
             <span className="scar-badge tabular-nums">{lastFix.scar}</span>
@@ -135,14 +216,179 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               {copiedKey === 'summary' ? <Check size={13} /> : <Copy size={13} />}
               <span>{copiedKey === 'summary' ? 'Copiado' : 'Copiar para Escuadra'}</span>
             </button>
+            {!lastFix.in_space && (
+              <button
+                type="button"
+                className="btn-gold-sm"
+                onClick={() => onSetNavTarget(createTargetFromFix(lastFix))}
+                title="Guardar posición actual como destino de regreso"
+              >
+                <Navigation size={12} /> Fijar Destino
+              </button>
+            )}
           </div>
         </div>
       ) : (
-        <div className="info-box muted-sm">
-          Aún no hay coordenadas registradas en esta sesión.
+        <div className="info-box">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.2rem' }}>
+            <Crosshair size={13} style={{ color: 'var(--gold)' }} />
+            <strong>Listener automático `/showlocation` activo</strong>
+          </div>
+          <div className="muted-sm">
+            Escribe <code>/showlocation</code> en el chat de Star Citizen para fijar tu posición
+            planetaria, código SCAR, ciclo solar y activar la brújula de rutas.
+          </div>
         </div>
       )}
 
+      {/* ── SPRINT 2: NAVEGADOR DE RUTAS & BRÚJULA (HEADING GUIDE) ── */}
+      <div className="status-card">
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <span
+            className="field-label"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <Navigation size={13} /> NAVEGADOR DE RUTAS (HEADING GUIDE)
+          </span>
+          <div className="pill-row">
+            <button
+              type="button"
+              className={`pill-btn ${navMode === 'great_circle' ? 'active' : ''}`}
+              onClick={() => onSetNavMode('great_circle')}
+            >
+              Gran Círculo
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${navMode === 'rhumb' ? 'active' : ''}`}
+              onClick={() => onSetNavMode('rhumb')}
+            >
+              Constante
+            </button>
+          </div>
+        </div>
+
+        {navTarget ? (
+          <div className="route-active-box">
+            <div className="row-between">
+              <strong style={{ color: 'var(--gold)', fontSize: '0.84rem' }}>
+                Destino: {navTarget.label}
+              </strong>
+              <button
+                type="button"
+                className="mini-btn danger"
+                onClick={() => onSetNavTarget(null)}
+                title="Cancelar ruta"
+              >
+                <X size={11} />
+              </button>
+            </div>
+
+            {routeSolution ? (
+              <div className="location-grid tabular-nums" style={{ marginTop: 6 }}>
+                <div>
+                  <span className="loc-label">RUMBO</span>
+                  <strong style={{ color: 'var(--gold)' }}>
+                    {Math.round(routeSolution.bearingDeg).toString().padStart(3, '0')}°
+                  </strong>
+                </div>
+                <div>
+                  <span className="loc-label">DISTANCIA</span>
+                  <strong style={{ color: routeSolution.arrived ? 'var(--ok)' : 'var(--text)' }}>
+                    {routeSolution.arrived ? 'LLEGADA' : formatDistance(routeSolution.distanceM)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="loc-label">ETA</span>
+                  <strong>{formatEta(routeSolution.etaSeconds)}</strong>
+                </div>
+              </div>
+            ) : (
+              <div className="muted-sm" style={{ marginTop: 5 }}>
+                Haz <code>/showlocation</code> en {navTarget.bodyName} para calcular rumbo y
+                distancia en vivo.
+              </div>
+            )}
+
+            {(staleQt || driftM > 500) && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  marginTop: 6,
+                  fontSize: '0.72rem',
+                  color: staleQt ? '#fca5a5' : 'var(--warn)',
+                }}
+              >
+                <AlertTriangle size={12} />
+                <span>
+                  {staleQt
+                    ? 'Salto Quantum detectado: ejecuta /showlocation para recalibrar.'
+                    : `Deriva Dead Reckoning (${Math.round(driftM)}m): haz /showlocation para precisión exacta.`}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="muted-sm" style={{ marginBottom: 6 }}>
+            Fija un destino desde tu historial o ingresa Lat/Lon para activar la cinta de brújula en
+            el HUD.
+          </div>
+        )}
+
+        {/* Destino manual Lat / Lon */}
+        <div className="roi-grid" style={{ marginTop: 6, gridTemplateColumns: '1fr 1fr 1.2fr auto' }}>
+          <input
+            type="number"
+            step="0.01"
+            className="text-input tabular-nums"
+            style={{ padding: '0.3rem 0.45rem', fontSize: '0.76rem' }}
+            placeholder="Lat°"
+            value={destLat}
+            onChange={(e) => setDestLat(e.target.value)}
+          />
+          <input
+            type="number"
+            step="0.01"
+            className="text-input tabular-nums"
+            style={{ padding: '0.3rem 0.45rem', fontSize: '0.76rem' }}
+            placeholder="Lon°"
+            value={destLon}
+            onChange={(e) => setDestLon(e.target.value)}
+          />
+          <input
+            type="text"
+            className="text-input"
+            style={{ padding: '0.3rem 0.45rem', fontSize: '0.76rem' }}
+            placeholder="Etiqueta…"
+            value={destLabel}
+            onChange={(e) => setDestLabel(e.target.value)}
+          />
+          <button type="button" className="btn-gold-sm" onClick={handleSetManualTarget}>
+            Ir
+          </button>
+        </div>
+
+        {/* Triangulación OM-1..OM-6 */}
+        {omDistances.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <div className="muted-sm" style={{ marginBottom: 4 }}>
+              Triangulación OM ({navTarget ? `hacia ${navTarget.label}` : lastFix?.body_name}):
+            </div>
+            <div className="om-grid tabular-nums">
+              {omDistances.map((om, idx) => (
+                <div key={om.id} className={`om-chip ${idx < 3 ? 'om-nearest' : ''}`}>
+                  <strong>{om.id}</strong>
+                  <span>{om.distanceKm.toFixed(1)} km</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Entrada manual /showlocation */}
       <div className="field-group">
         <label className="field-label">Decodificar `/showlocation` manual / prueba</label>
         <div style={{ display: 'flex', gap: '0.35rem' }}>
@@ -178,29 +424,42 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
         </div>
       </div>
 
-      {history.length > 1 && (
+      {/* Historial reciente con botón 1-clic para fijar como destino */}
+      {history.length > 0 && (
         <div className="field-group">
           <div className="field-label">Historial reciente ({history.length})</div>
           <div className="location-history">
             {history.slice(0, 8).map((item, idx) => (
-              <button
-                key={`${item.timestamp_ms}-${idx}`}
-                type="button"
-                className="location-history-row"
-                onClick={() => void handleCopy(formatFixSummary(item), `h-${idx}`)}
-                title="Clic para copiar resumen"
-              >
-                <span className="loc-hist-name">
-                  {item.body_name} <strong style={{ color: 'var(--gold)' }}>{item.scar}</strong>
-                </span>
-                <span className="muted-sm tabular-nums">
-                  {copiedKey === `h-${idx}`
-                    ? 'Copiado'
-                    : item.in_space
-                      ? 'SPACE'
-                      : `${item.lat_deg.toFixed(1)}°, ${item.lon_deg.toFixed(1)}°`}
-                </span>
-              </button>
+              <div key={`${item.timestamp_ms}-${idx}`} className="location-history-row">
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ flex: 1, textAlign: 'left', color: 'var(--text)' }}
+                  onClick={() => void handleCopy(formatFixSummary(item), `h-${idx}`)}
+                  title="Clic para copiar resumen"
+                >
+                  <span className="loc-hist-name">
+                    {item.body_name} <strong style={{ color: 'var(--gold)' }}>{item.scar}</strong>
+                  </span>{' '}
+                  <span className="muted-sm tabular-nums">
+                    {copiedKey === `h-${idx}`
+                      ? '· Copiado'
+                      : item.in_space
+                        ? '· SPACE'
+                        : `· ${item.lat_deg.toFixed(1)}°, ${item.lon_deg.toFixed(1)}°`}
+                  </span>
+                </button>
+                {!item.in_space && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    title="Fijar como destino de navegación"
+                    onClick={() => onSetNavTarget(createTargetFromFix(item))}
+                  >
+                    <Navigation size={11} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>

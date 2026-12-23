@@ -112,6 +112,24 @@ fn emit_party_hud_state(app: tauri::AppHandle, payload: PartyHudPayload) -> Resu
     app.emit("party:hud_state", payload).map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct NavHudPayload {
+    active: bool,
+    target_label: String,
+    target_bearing: f64,
+    distance_m: f64,
+    eta_seconds: Option<i64>,
+    arrived: bool,
+    stale_qt: bool,
+    drift_m: f64,
+    mode: String,
+}
+
+#[tauri::command]
+fn emit_nav_hud_state(app: tauri::AppHandle, payload: NavHudPayload) -> Result<(), String> {
+    app.emit("nav:hud_state", payload).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn submit_showlocation(
     app: tauri::AppHandle,
@@ -201,9 +219,9 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
         let m_pos = monitor.position();
         let m_size = monitor.size();
 
-        // HUD pasivo: tira pequeña centrada en borde superior, 100% click-through siempre
+        // HUD pasivo: tira pequeña centrada en borde superior + cinta de brújula, 100% click-through siempre
         let hud_w = 780u32.min(m_size.width.saturating_sub(40));
-        let hud_h = 115u32;
+        let hud_h = 152u32;
         let hud_x = m_pos.x + ((m_size.width as i32 - hud_w as i32) / 2);
         let hud_y = m_pos.y + 6;
         let _ = hud.set_size(PhysicalSize::new(hud_w, hud_h));
@@ -537,6 +555,7 @@ pub fn run() {
             record_session_progress,
             scan_mining_rs,
             emit_party_hud_state,
+            emit_nav_hud_state,
             submit_showlocation,
             get_last_location_fix,
             get_location_history

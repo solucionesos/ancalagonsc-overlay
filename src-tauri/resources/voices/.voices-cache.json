@@ -232,5 +232,17 @@
   "eva/muerte_pj/muerte_pj_03.mp3": "cac450616d5413d90fb67fdfa9883549fabea473d7fc4a19eda1063a44f97e13",
   "eva/hermano_caido/hermano_caido_01.mp3": "cf629399bfabb4b695907ae9debea610ea5e761156dd2e8f80d94cd88ea2e484",
   "eva/hermano_caido/hermano_caido_02.mp3": "c6ba913a80f293c41d610d94a9b4a30779359558b6d52a405e64594097bbeffd",
-  "eva/hermano_caido/hermano_caido_03.mp3": "9eda834ed43cfc526e6edaba164c5009fcc0311b7e24f3a3442d2bb7bf720085"
+  "eva/hermano_caido/hermano_caido_03.mp3": "9eda834ed43cfc526e6edaba164c5009fcc0311b7e24f3a3442d2bb7bf720085",
+  "eva/gpws_pull_up/gpws_pull_up_01.mp3": "7e29eb7341da5dc844057d45a05543e4121e136a772020d5ded98ed56ee5b106",
+  "eva/gpws_pull_up/gpws_pull_up_02.mp3": "3805b3721b4e76e300b229f501c190fd5e2805dd330951f308787ead39649b41",
+  "eva/gpws_pull_up/gpws_pull_up_03.mp3": "316cfd37d225803aac7ebc8e8edf50a0768c1c7e553623d2cfa068c83e458f7a",
+  "eva/gpws_sink_rate/gpws_sink_rate_01.mp3": "cd1eeea00edfc3c5a600bb8294a8431abf845b5af11d0d3bd1213c4278f2d7a3",
+  "eva/gpws_sink_rate/gpws_sink_rate_02.mp3": "13d2850860d51f2a85ffd3ef59e7e3f284fa65d59e79439f647737c425015e1d",
+  "eva/gpws_sink_rate/gpws_sink_rate_03.mp3": "ff2660c5219b71b963a3e5536d10820e619e3aed81881c5a80b34189d3675243",
+  "eva/gpws_too_low/gpws_too_low_01.mp3": "dec2aa94f86dafcb2328bddea9222930f588c5bea50d960e48677887738a76dc",
+  "eva/gpws_too_low/gpws_too_low_02.mp3": "534917555c84a5389b6e2fe64390c54ce8c045b9c13008b8c6439a5af96bc4cb",
+  "eva/gpws_too_low/gpws_too_low_03.mp3": "9d9a2f4a11e5c59086ea1661dac061012e3f79b4091e3fb4ccb63e7a9b8dea2d",
+  "eva/ubicacion_registrada/ubicacion_registrada_01.mp3": "e47ea5dc46dcd99035808b0f47df23ca9c7f472fb33b7e30be90f200ce4ef619",
+  "eva/ubicacion_registrada/ubicacion_registrada_02.mp3": "c67d7179ec17524a24950a4985dfd301cd9df0651070ebe24d1ad454c13dbc61",
+  "eva/ubicacion_registrada/ubicacion_registrada_03.mp3": "ad7842994d2538825ece3ea88dcc3ebe1e4c55fdfe648b2175a0e7f0cdfdb7c5"
 }

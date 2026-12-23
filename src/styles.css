@@ -889,6 +889,115 @@ body,
   transition: width 0.25s ease;
 }
 
+/* ── SPRINT 2: CINTA DE BRÚJULA PASIVA & TRIANGULACIÓN OM ── */
+.compass-tape-wrap {
+  position: fixed;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 88vw);
+  padding: 0.24rem 0.65rem 0.3rem;
+  border-radius: 7px;
+  background: rgba(10, 3, 4, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.26);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.compass-track {
+  position: relative;
+  height: 20px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.22);
+}
+
+.compass-tick {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  font-size: 0.66rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.compass-cardinal {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.compass-center-caret {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  height: 7px;
+  transform: translateX(-50%);
+  background: var(--crimson);
+}
+
+.compass-target-bug {
+  position: absolute;
+  top: -1px;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  color: var(--gold);
+  text-shadow: 0 0 8px rgba(212, 175, 55, 0.85);
+}
+
+.compass-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--silver);
+  flex-wrap: wrap;
+}
+
+.ghost-warn-pill {
+  padding: 0.04rem 0.32rem;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fcd34d;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.route-active-box {
+  padding: 0.5rem 0.6rem;
+  border-radius: 5px;
+  background: rgba(12, 4, 5, 0.88);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+}
+
+.om-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+}
+
+.om-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.24rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(16, 6, 7, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem;
+  color: var(--silver);
+}
+
+.om-chip.om-nearest {
+  border-color: rgba(212, 175, 55, 0.4);
+  color: var(--text);
+}
+
+.om-chip.om-nearest strong {
+  color: var(--gold);
+}
+
 /* ── SPRINT 1: GPWS + /showlocation ── */
 .ghost-gpws-pullup {
   background: rgba(127, 29, 29, 0.94);
