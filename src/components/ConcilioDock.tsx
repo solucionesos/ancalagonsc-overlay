@@ -32,6 +32,7 @@ import type {
   RouteSolution,
   SessionRecord,
   SquadWaypoint,
+  SquadWaypointKind,
   TelemetrySnapshot,
 } from '../types';
 import { CABIN_EVENTS } from '../data/cabinEvents';
@@ -77,7 +78,7 @@ interface ConcilioDockProps {
   driftM: number;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
-  onShareWaypoint: (target: NavTarget) => Promise<void>;
+  onShareWaypoint: (target: NavTarget, kind?: SquadWaypointKind) => Promise<void>;
   onDeleteWaypoint: (waypointId: string) => void;
   onSubmitShowLocation: (text: string) => Promise<void>;
   requestedTab?: DockTab | null;
@@ -342,7 +343,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 staleQt={staleQt}
                 driftM={driftM}
                 partyConnected={partyConnected}
-                partyRoom={partyRoom}
+                partyRoom={partyRoom || config.party_room || 'OBLIVION-ALPHA'}
                 onSetNavTarget={onSetNavTarget}
                 onSetNavMode={onSetNavMode}
                 onShareWaypoint={onShareWaypoint}

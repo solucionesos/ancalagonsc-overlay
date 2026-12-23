@@ -56,6 +56,7 @@ import type {
   RouteSolution,
   SessionRecord,
   SquadWaypoint,
+  SquadWaypointKind,
   TelemetrySnapshot,
 } from './types';
 
@@ -552,13 +553,15 @@ export const App: React.FC = () => {
   );
 
   const handleShareWaypoint = useCallback(
-    async (target: NavTarget) => {
-      if (!partyRoom) return;
+    async (target: NavTarget, kind: SquadWaypointKind = 'rally') => {
+      const targetRoom = (partyRoom || configRef.current.party_room || 'OBLIVION-ALPHA')
+        .trim()
+        .toUpperCase();
       const author =
         brotherRef.current?.display_name ||
         configRef.current.party_callsign ||
         'Hermano del Vacío';
-      const ok = await publishPartyWaypoint(configRef.current.grimoire_url, partyRoom, {
+      const ok = await publishPartyWaypoint(configRef.current.grimoire_url, targetRoom, {
         label: target.label,
         system: target.system,
         body_name: target.bodyName,
@@ -567,11 +570,11 @@ export const App: React.FC = () => {
         alt_m: target.altM,
         scar: target.scar,
         om_km: target.omKm ?? null,
-        kind: 'rally',
+        kind,
         created_by: author,
       });
       if (ok) {
-        showCabinToast(`Waypoint enviado a Escuadra ${partyRoom}: ${target.label}`);
+        showCabinToast(`Waypoint publicado en Nexo Estelar (${targetRoom}): ${target.label}`);
       }
     },
     [partyRoom, showCabinToast],

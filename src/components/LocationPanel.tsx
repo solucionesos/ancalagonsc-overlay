@@ -18,7 +18,7 @@ import {
   formatEta,
   getBodySpecs,
 } from '../services/navigation';
-import type { LocationFix, NavMode, NavTarget, RouteSolution } from '../types';
+import type { LocationFix, NavMode, NavTarget, RouteSolution, SquadWaypointKind } from '../types';
 
 interface LocationPanelProps {
   lastFix: LocationFix | null;
@@ -32,7 +32,7 @@ interface LocationPanelProps {
   partyRoom: string;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
-  onShareWaypoint: (target: NavTarget) => Promise<void>;
+  onShareWaypoint: (target: NavTarget, kind?: SquadWaypointKind) => Promise<void>;
   onSubmitManual: (text: string) => Promise<void>;
 }
 
@@ -77,6 +77,11 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   const [destLat, setDestLat] = useState('');
   const [destLon, setDestLon] = useState('');
   const [destLabel, setDestLabel] = useState('');
+
+  // Publicar waypoint desde el juego al Nexo Estelar
+  const [wpName, setWpName] = useState('');
+  const [wpKind, setWpKind] = useState<SquadWaypointKind>('rally');
+  const [sendingWp, setSendingWp] = useState(false);
 
   const omDistances = useMemo(() => {
     const refTarget = navTarget;
@@ -233,17 +238,61 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                 <Navigation size={12} /> Fijar Destino
               </button>
             )}
-            {partyConnected && !lastFix.in_space && (
-              <button
-                type="button"
-                className="mini-btn active-gold"
-                onClick={() => void onShareWaypoint(createTargetFromFix(lastFix))}
-                title={`Enviar posición a la sala ${partyRoom}`}
-              >
-                <Send size={11} style={{ marginRight: 3 }} /> Escuadra
-              </button>
-            )}
           </div>
+
+          {!lastFix.in_space && (
+            <div
+              style={{
+                marginTop: '0.55rem',
+                paddingTop: '0.5rem',
+                borderTop: '1px solid rgba(212, 175, 55, 0.2)',
+              }}
+            >
+              <div className="muted-sm" style={{ marginBottom: 4 }}>
+                Publicar Waypoint en Nexo Estelar (Sala {partyRoom || 'OBLIVION-ALPHA'}):
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.9fr auto', gap: '0.3rem' }}>
+                <input
+                  type="text"
+                  className="text-input"
+                  style={{ padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
+                  placeholder={`Ej. Veta ${lastFix.body_name}…`}
+                  value={wpName}
+                  onChange={(e) => setWpName(e.target.value)}
+                />
+                <select
+                  className="text-input"
+                  style={{ padding: '0.3rem 0.35rem', fontSize: '0.72rem' }}
+                  value={wpKind}
+                  onChange={(e) => setWpKind(e.target.value as SquadWaypointKind)}
+                >
+                  <option value="rally">Reagrup.</option>
+                  <option value="mining">Veta Minera</option>
+                  <option value="extraction">Extracción</option>
+                  <option value="target">Objetivo</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn-gold-sm"
+                  disabled={sendingWp}
+                  onClick={async () => {
+                    setSendingWp(true);
+                    try {
+                      await onShareWaypoint(
+                        createTargetFromFix(lastFix, wpName.trim() || undefined),
+                        wpKind,
+                      );
+                      setWpName('');
+                    } finally {
+                      setSendingWp(false);
+                    }
+                  }}
+                >
+                  <Send size={11} /> {sendingWp ? '…' : 'Nexo'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="info-box">
