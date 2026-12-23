@@ -17,7 +17,7 @@ export const DEFAULT_ROI: RoiRect = {
 
 export const DEFAULT_CONFIG: OverlayConfig = {
   grimoire_url: 'https://sc.ancalagongames.com',
-  voice_pack: 'masculina',
+  voice_pack: 'eva',
   voice_enabled: true,
   master_volume: 0.85,
   disabled_events: [],
@@ -150,9 +150,9 @@ export async function bridgeTestVoice(
   if (typeof window !== 'undefined' && 'speechSynthesis' in window && fallbackText) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(fallbackText);
-    utter.lang = 'es-ES';
-    utter.rate = 0.94;
-    utter.pitch = packOverride === 'femenina' ? 1.12 : 0.78;
+    utter.lang = 'en-US';
+    utter.rate = 0.96;
+    utter.pitch = 0.88;
     window.speechSynthesis.speak(utter);
     return true;
   }

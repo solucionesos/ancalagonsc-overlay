@@ -13,22 +13,30 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
-function hasFfmpeg() {
+function resolveFfmpegPath() {
+  const localStatic = path.join(ROOT, 'tools', '_ffmpeg_bin', 'node_modules', 'ffmpeg-static', 'ffmpeg.exe');
+  if (fs.existsSync(localStatic)) return localStatic;
   try {
     execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
-    return true;
+    return 'ffmpeg';
   } catch {
-    return false;
+    return null;
   }
 }
 
-function applyEvaFx(filePath) {
+function applyEvaFx(ffmpegBin, filePath) {
   const tmpOut = `${filePath}.eva.mp3`;
-  // Filtro sutil estilo NOD EVA: banda de intercomunicador táctico + leve modulación metálica limpia
+  // Filtro V2 NOD EVA (Westwood): tono frío -5%, paso banda táctico 320-4000Hz, flanger metálico + compresión plana
   const filter =
-    'highpass=f=210,lowpass=f=5200,acompressor=threshold=-16dB:ratio=3.5:attack=5:release=60,chorus=0.75:0.85:16:0.12:0.25:1.1,volume=1.15';
+    'asetrate=44100*0.95,aresample=44100,' +
+    'highpass=f=320,lowpass=f=4000,' +
+    'equalizer=f=2400:t=q:w=1.2:g=5.5,' +
+    'flanger=delay=5:depth=1.8:regen=42:width=55:speed=0.35,' +
+    'aecho=0.8:0.7:8:0.35,' +
+    'acompressor=threshold=-20dB:ratio=6:attack=3:release=40,' +
+    'volume=1.3';
   execFileSync(
-    'ffmpeg',
+    ffmpegBin,
     ['-y', '-i', filePath, '-af', filter, '-codec:a', 'libmp3lame', '-b:a', '128k', tmpOut],
     { stdio: 'ignore' },
   );
@@ -125,9 +133,9 @@ async function main() {
     }
   }
 
-  const ffmpegAvailable = hasFfmpeg();
-  if (ffmpegAvailable) {
-    console.log('[Audio FX] ffmpeg detectado: se aplicará filtro táctico NOD EVA al perfil con eva_fx=true.');
+  const ffmpegBin = resolveFfmpegPath();
+  if (ffmpegBin) {
+    console.log(`[Audio FX] ffmpeg detectado (${ffmpegBin}): se aplicará filtro NOD EVA V2.`);
   }
 
   const targetPacks = packArg ? [packArg] : Object.keys(manifest.profiles);
@@ -159,7 +167,7 @@ async function main() {
               model: manifest.model_id,
               text,
               settings: profileCfg.voice_settings,
-              eva_fx: Boolean(profileCfg.eva_fx && ffmpegAvailable),
+              eva_fx: profileCfg.eva_fx && ffmpegBin ? String(profileCfg.eva_fx) : false,
             }),
           )
           .digest('hex');
@@ -182,8 +190,8 @@ async function main() {
 
         const buf = Buffer.from(await audioRes.arrayBuffer());
         fs.writeFileSync(filePath, buf);
-        if (profileCfg.eva_fx && ffmpegAvailable) {
-          applyEvaFx(filePath);
+        if (profileCfg.eva_fx && ffmpegBin) {
+          applyEvaFx(ffmpegBin, filePath);
         }
         cache[relKey] = hash;
         generated += 1;

@@ -104,7 +104,7 @@ export const GhostHud: React.FC<GhostHudProps> = ({
 
           <div className="ghost-chip ghost-muted">
             {config.voice_enabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
-            <span>{config.voice_pack === 'masculina' ? 'Crisol' : 'Oráculo'}</span>
+            <span>EVA</span>
             <span className="ghost-kbd">Alt+1</span>
           </div>
         </header>

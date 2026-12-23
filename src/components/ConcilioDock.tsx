@@ -293,31 +293,9 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         {tab === 'voces' && (
           <div className="dock-section">
             <div className="field-group">
-              <label className="field-label">Perfil de Voz (ElevenLabs — Ancalagon Fleet)</label>
-              <div className="voice-grid">
-                <button
-                  type="button"
-                  className={`voice-card ${config.voice_pack === 'masculina' ? 'active' : ''}`}
-                  onClick={() => onUpdateConfig({ ...config, voice_pack: 'masculina' })}
-                >
-                  <strong>El Vocero del Crisol</strong>
-                  <span>Masculina · Grave y Marcial</span>
-                </button>
-                <button
-                  type="button"
-                  className={`voice-card ${config.voice_pack === 'femenina' ? 'active' : ''}`}
-                  onClick={() => onUpdateConfig({ ...config, voice_pack: 'femenina' })}
-                >
-                  <strong>El Oráculo del Vacío</strong>
-                  <span>Femenina · Táctica estilo EVA</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="field-group">
               <div className="row-between">
                 <label className="field-label">
-                  Volumen de Cabina ({Math.round(config.master_volume * 100)}%)
+                  Volumen de Cabina — Oblivion EVA ({Math.round(config.master_volume * 100)}%)
                 </label>
                 <label className="toggle-inline">
                   <input

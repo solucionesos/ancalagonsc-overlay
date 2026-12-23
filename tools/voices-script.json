@@ -1,160 +1,149 @@
 {
   "model_id": "eleven_multilingual_v2",
   "profiles": {
-    "masculina": {
-      "title": "El Vocero del Crisol",
-      "preferred_catalog_names": ["Alberto Rodríguez", "Alejandro Durán", "Juan Carlos", "Daniel", "Adam"],
-      "fallback_voice_id": "onwK4e9ZLuTAKqWW03F9",
+    "eva": {
+      "title": "Oblivion EVA",
+      "preferred_catalog_names": ["Ancalagon NOD EVA"],
+      "fallback_voice_id": "IhSFwBYgl2vX2rvR8gj0",
+      "eva_fx": "v2",
       "voice_settings": {
-        "stability": 0.78,
-        "similarity_boost": 0.84,
-        "style": 0.18,
-        "use_speaker_boost": true
-      }
-    },
-    "femenina": {
-      "title": "El Oráculo del Vacío (EVA)",
-      "preferred_catalog_names": ["Alice", "Lily", "Aria", "Charlotte"],
-      "fallback_voice_id": "Xb7hH8MSUJpSbSDYk0k2",
-      "eva_fx": true,
-      "voice_settings": {
-        "stability": 0.92,
-        "similarity_boost": 0.88,
-        "style": 0.04,
+        "stability": 0.88,
+        "similarity_boost": 0.90,
+        "style": 0.05,
         "use_speaker_boost": true
       }
     }
   },
   "events": {
     "piloto_sentado": [
-      "Enlace neural activo.",
-      "Trono de mando en línea.",
-      "Bienvenido, Hermano. In Nomini Oblivionis."
+      "Neural link established.",
+      "Command interface online.",
+      "Welcome back. In Nomini Oblivionis."
     ],
     "energia_principal_en_linea": [
-      "Energía principal en línea.",
-      "Núcleo activo.",
-      "Sistemas en línea."
+      "Main power online.",
+      "Core power active.",
+      "Systems online."
     ],
     "energia_principal_fuera_de_linea": [
-      "Energía fuera de línea.",
-      "Núcleo apagado.",
-      "Sistemas en silencio."
+      "Main power offline.",
+      "Core shutdown complete.",
+      "Systems offline."
     ],
     "motores_encendidos": [
-      "Propulsores en línea.",
-      "Motores activos.",
-      "Ignición confirmada."
+      "Engines online.",
+      "Thrusters engaged.",
+      "Propulsion active."
     ],
     "motores_apagados": [
-      "Propulsores apagados.",
-      "Motores fuera de línea.",
-      "Impulso detenido."
+      "Engines offline.",
+      "Thrusters disengaged.",
+      "Propulsion offline."
     ],
     "nave_lista_para_volar": [
-      "Arca lista para el Vacío.",
-      "Sistemas nominales.",
-      "Lista para despegar."
+      "Vessel ready for deployment.",
+      "All systems nominal.",
+      "Cleared for Void transit."
     ],
     "tren_desplegado": [
-      "Tren desplegado.",
-      "Tren abajo.",
-      "Soportes extendidos."
+      "Landing gear deployed.",
+      "Gear down.",
+      "Landing struts extended."
     ],
     "tren_recogido": [
-      "Tren recogido.",
-      "Tren arriba.",
-      "Soportes sellados."
+      "Landing gear retracted.",
+      "Gear up.",
+      "Struts locked."
     ],
     "despegue": [
-      "Despegue confirmado.",
-      "Ascenso iniciado.",
-      "Abandonando superficie."
+      "Liftoff confirmed.",
+      "Ascent initiated.",
+      "Clearing surface."
     ],
     "aterrizaje": [
-      "Aterrizaje confirmado.",
-      "Contacto en plataforma.",
-      "Arca asegurada."
+      "Touchdown confirmed.",
+      "Landing complete.",
+      "Vessel secured."
     ],
     "modo_acoplado": [
-      "Modo acoplado.",
-      "Vuelo acoplado activo.",
-      "Vector estabilizado."
+      "Coupled mode active.",
+      "Flight assist online.",
+      "Vector stabilized."
     ],
     "modo_desacoplado": [
-      "Modo desacoplado.",
-      "Vuelo desacoplado activo.",
-      "Inercia libre."
+      "Decoupled mode active.",
+      "Flight assist offline.",
+      "Drift control engaged."
     ],
     "luces_encendidas": [
-      "Luces encendidas.",
-      "Focos activos.",
-      "Iluminación en línea."
+      "Exterior lights online.",
+      "Headlights engaged.",
+      "Illumination active."
     ],
     "luces_apagadas": [
-      "Luces apagadas.",
-      "Focos extintos.",
-      "Perfil oscuro."
+      "Exterior lights offline.",
+      "Headlights disengaged.",
+      "Dark profile active."
     ],
     "solicitud_hangar_enviada": [
-      "Solicitud de hangar enviada.",
-      "Llamando a control.",
-      "Hangar solicitado."
+      "Docking request transmitted.",
+      "Contacting flight control.",
+      "Hangar access requested."
     ],
     "solicitud_hangar_completada": [
-      "Hangar concedido.",
-      "Acceso autorizado.",
-      "Plataforma asignada."
+      "Hangar bay assigned.",
+      "Docking clearance granted.",
+      "Proceed to landing bay."
     ],
     "cola_hangar": [
-      "En cola de hangar.",
-      "Espera de plataforma.",
-      "Turno registrado."
+      "Hangar queue active.",
+      "Holding for bay clearance.",
+      "Docking queue registered."
     ],
     "escudos_50": [
-      "Escudos al cincuenta.",
-      "Barrera a la mitad.",
-      "Escudos cincuenta por ciento."
+      "Shields at fifty percent.",
+      "Barrier half depleted.",
+      "Warning: shields fifty percent."
     ],
     "escudos_25": [
-      "Alerta: escudos al veinticinco.",
-      "Escudos bajos.",
-      "Blindaje expuesto."
+      "Warning: shields at twenty-five percent.",
+      "Shields low.",
+      "Armor exposure imminent."
     ],
     "escudos_15": [
-      "Crítico: escudos al quince.",
-      "Fallo de escudos inminente.",
-      "Alerta crítica de barrera."
+      "Critical: shields at fifteen percent.",
+      "Shield failure imminent.",
+      "Critical barrier alert."
     ],
     "armisticio_entrada": [
-      "Zona de armisticio. Armas selladas.",
-      "Entrando en armisticio.",
-      "Armamento bloqueado."
+      "Armistice zone entered. Weapons locked.",
+      "Entering armistice.",
+      "Weapons offline."
     ],
     "armisticio_salida": [
-      "Fuera de armisticio. Armas libres.",
-      "Armisticio finalizado.",
-      "Armamento liberado."
+      "Leaving armistice. Weapons free.",
+      "Armistice cleared.",
+      "Weapons online."
     ],
     "monitorizado_entrada": [
-      "Espacio monitorizado.",
-      "Sector bajo vigilancia.",
-      "Enlace satelital detectado."
+      "Monitored space entered.",
+      "Comm-array detected.",
+      "Sector under surveillance."
     ],
     "monitorizado_salida": [
-      "Fuera de vigilancia.",
-      "Sin cobertura satelital.",
-      "Espacio libre."
+      "Leaving monitored space.",
+      "Comm-array lost.",
+      "Unmonitored sector."
     ],
     "muerte_pj": [
-      "Disolución confirmada.",
-      "Pulso extinguido.",
-      "Disolución en el Vacío."
+      "Void dissolution confirmed.",
+      "Vital signs terminated.",
+      "Unit lost. In Nomini Oblivionis."
     ],
     "hermano_caido": [
-      "Alerta Vigilia: Hermano caído.",
-      "Señal crítica en escuadra.",
-      "Hermano requiere extracción."
+      "Medical alert: Brother down.",
+      "Critical squad casualty detected.",
+      "Vigilia alert: extraction required."
     ]
   }
 }

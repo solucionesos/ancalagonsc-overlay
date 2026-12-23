@@ -1,4 +1,4 @@
-export type VoicePackId = 'masculina' | 'femenina';
+export type VoicePackId = 'eva';
 
 export interface RoiRect {
   x: number;

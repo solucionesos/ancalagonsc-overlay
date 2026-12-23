@@ -44,7 +44,7 @@ impl Default for OverlayConfig {
     fn default() -> Self {
         Self {
             grimoire_url: "https://sc.ancalagongames.com".to_string(),
-            voice_pack: "masculina".to_string(),
+            voice_pack: "eva".to_string(),
             voice_enabled: true,
             master_volume: 0.85,
             disabled_events: HashSet::new(),
@@ -81,6 +81,10 @@ pub fn load_config() -> OverlayConfig {
         if let Ok(mut parsed) = serde_json::from_str::<OverlayConfig>(&raw) {
             if parsed.telemetry_endpoint.contains(":50051") || parsed.telemetry_endpoint.trim().is_empty() {
                 parsed.telemetry_endpoint = "http://127.0.0.1:2942".to_string();
+                let _ = save_config(&parsed);
+            }
+            if parsed.voice_pack != "eva" {
+                parsed.voice_pack = "eva".to_string();
                 let _ = save_config(&parsed);
             }
             return parsed;
