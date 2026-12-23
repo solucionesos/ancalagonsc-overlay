@@ -31,6 +31,7 @@ import type {
   PartyMemberState,
   RouteSolution,
   SessionRecord,
+  SquadWaypoint,
   TelemetrySnapshot,
 } from '../types';
 import { CABIN_EVENTS } from '../data/cabinEvents';
@@ -63,6 +64,7 @@ interface ConcilioDockProps {
   partyConnected: boolean;
   partyRoom: string;
   partyMembers: PartyMemberState[];
+  partyWaypoints: SquadWaypoint[];
   partySelfId: string;
   beaconActive: boolean;
   beaconNote: string;
@@ -75,6 +77,8 @@ interface ConcilioDockProps {
   driftM: number;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
+  onShareWaypoint: (target: NavTarget) => Promise<void>;
+  onDeleteWaypoint: (waypointId: string) => void;
   onSubmitShowLocation: (text: string) => Promise<void>;
   requestedTab?: DockTab | null;
   onRequestedTabHandled?: () => void;
@@ -103,6 +107,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   partyConnected,
   partyRoom,
   partyMembers,
+  partyWaypoints,
   partySelfId,
   beaconActive,
   beaconNote,
@@ -115,6 +120,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   driftM,
   onSetNavTarget,
   onSetNavMode,
+  onShareWaypoint,
+  onDeleteWaypoint,
   onSubmitShowLocation,
   requestedTab,
   onRequestedTabHandled,
@@ -334,8 +341,11 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 routeSolution={routeSolution}
                 staleQt={staleQt}
                 driftM={driftM}
+                partyConnected={partyConnected}
+                partyRoom={partyRoom}
                 onSetNavTarget={onSetNavTarget}
                 onSetNavMode={onSetNavMode}
+                onShareWaypoint={onShareWaypoint}
                 onSubmitManual={onSubmitShowLocation}
               />
             )}
@@ -349,6 +359,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
             connected={partyConnected}
             room={partyRoom}
             members={partyMembers}
+            waypoints={partyWaypoints}
             selfId={partySelfId}
             beaconActive={beaconActive}
             beaconNote={beaconNote}
@@ -357,6 +368,12 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
             onLeave={onLeaveParty}
             onToggleBeacon={onToggleBeacon}
             onChangeBeaconNote={onChangeBeaconNote}
+            onNavigateToTarget={(target) => {
+              onSetNavTarget(target);
+              setTab('campo');
+              setCampoSubTab('ubicacion');
+            }}
+            onDeleteWaypoint={onDeleteWaypoint}
           />
         )}
 

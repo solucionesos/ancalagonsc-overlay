@@ -7,6 +7,7 @@ import {
   Crosshair,
   Moon,
   Navigation,
+  Send,
   Sun,
   X,
 } from 'lucide-react';
@@ -27,8 +28,11 @@ interface LocationPanelProps {
   routeSolution: RouteSolution | null;
   staleQt: boolean;
   driftM: number;
+  partyConnected: boolean;
+  partyRoom: string;
   onSetNavTarget: (target: NavTarget | null) => void;
   onSetNavMode: (mode: NavMode) => void;
+  onShareWaypoint: (target: NavTarget) => Promise<void>;
   onSubmitManual: (text: string) => Promise<void>;
 }
 
@@ -57,8 +61,11 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   routeSolution,
   staleQt,
   driftM,
+  partyConnected,
+  partyRoom,
   onSetNavTarget,
   onSetNavMode,
+  onShareWaypoint,
   onSubmitManual,
 }) => {
   const [input, setInput] = useState('');
@@ -226,6 +233,16 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                 <Navigation size={12} /> Fijar Destino
               </button>
             )}
+            {partyConnected && !lastFix.in_space && (
+              <button
+                type="button"
+                className="mini-btn active-gold"
+                onClick={() => void onShareWaypoint(createTargetFromFix(lastFix))}
+                title={`Enviar posición a la sala ${partyRoom}`}
+              >
+                <Send size={11} style={{ marginRight: 3 }} /> Escuadra
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -274,14 +291,26 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               <strong style={{ color: 'var(--gold)', fontSize: '0.84rem' }}>
                 Destino: {navTarget.label}
               </strong>
-              <button
-                type="button"
-                className="mini-btn danger"
-                onClick={() => onSetNavTarget(null)}
-                title="Cancelar ruta"
-              >
-                <X size={11} />
-              </button>
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                {partyConnected && (
+                  <button
+                    type="button"
+                    className="mini-btn active-gold"
+                    onClick={() => void onShareWaypoint(navTarget)}
+                    title={`Compartir destino con la sala ${partyRoom}`}
+                  >
+                    <Send size={11} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mini-btn danger"
+                  onClick={() => onSetNavTarget(null)}
+                  title="Cancelar ruta"
+                >
+                  <X size={11} />
+                </button>
+              </div>
             </div>
 
             {routeSolution ? (

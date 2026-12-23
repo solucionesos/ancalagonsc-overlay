@@ -2,19 +2,25 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Globe,
   HeartPulse,
+  MapPin,
+  Navigation,
   Radio,
   RefreshCw,
   Shield,
+  Trash2,
   Users,
   Wind,
 } from 'lucide-react';
 import { fetchActivePartyRooms } from '../services/partyClient';
 import type {
   BrotherSummary,
+  NavTarget,
   OverlayConfig,
   PartyMemberState,
   PartyRoomSummary,
+  SquadWaypoint,
 } from '../types';
 
 const FLEET_ROLES = [
@@ -26,12 +32,20 @@ const FLEET_ROLES = [
   'Comandante',
 ];
 
+const WAYPOINT_KIND_LABELS: Record<SquadWaypoint['kind'], string> = {
+  rally: 'REAGRUP.',
+  extraction: 'EXTRACCIÓN',
+  mining: 'VETA',
+  target: 'OBJETIVO',
+};
+
 interface PartyPanelProps {
   config: OverlayConfig;
   brother: BrotherSummary | null;
   connected: boolean;
   room: string;
   members: PartyMemberState[];
+  waypoints: SquadWaypoint[];
   selfId: string;
   beaconActive: boolean;
   beaconNote: string;
@@ -40,6 +54,8 @@ interface PartyPanelProps {
   onLeave: () => void;
   onToggleBeacon: (active: boolean, note?: string) => void;
   onChangeBeaconNote: (note: string) => void;
+  onNavigateToTarget: (target: NavTarget) => void;
+  onDeleteWaypoint: (waypointId: string) => void;
 }
 
 function statusBadge(m: PartyMemberState): { label: string; cls: string } {
@@ -57,6 +73,7 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
   connected,
   room,
   members,
+  waypoints,
   selfId,
   beaconActive,
   beaconNote,
@@ -65,6 +82,8 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
   onLeave,
   onToggleBeacon,
   onChangeBeaconNote,
+  onNavigateToTarget,
+  onDeleteWaypoint,
 }) => {
   const [roomInput, setRoomInput] = useState(config.party_room || 'OBLIVION-ALPHA');
   const [activeRooms, setActiveRooms] = useState<PartyRoomSummary[]>([]);
@@ -244,12 +263,72 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
         </div>
       )}
 
+      {/* Sprint 3: Waypoints / Balizas de Destino de Escuadra & Nexo Estelar */}
+      {connected && waypoints.length > 0 && (
+        <div className="status-card">
+          <div className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+            <MapPin size={13} /> WAYPOINTS DE ESCUADRA / NEXO ESTELAR ({waypoints.length})
+          </div>
+          <div className="results-list">
+            {waypoints.map((wp) => (
+              <div key={wp.id} className="result-card row-between">
+                <div style={{ minWidth: 0 }}>
+                  <div className="result-name" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <span>{wp.label}</span>
+                    <span className="result-tag">{WAYPOINT_KIND_LABELS[wp.kind] || 'WPT'}</span>
+                    {wp.source === 'web' && (
+                      <span className="tier-badge tier-mitico" title="Enviado desde sc.ancalagongames.com">
+                        <Globe size={9} style={{ verticalAlign: 'middle', marginRight: 2 }} />
+                        WEB
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }} className="tabular-nums">
+                    {wp.body_name} · {wp.scar} · {wp.lat_deg.toFixed(1)}°, {wp.lon_deg.toFixed(1)}° ·
+                    por {wp.created_by}
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn-gold-sm"
+                    title="Fijar rumbo en Brújula HUD hacia este waypoint"
+                    onClick={() =>
+                      onNavigateToTarget({
+                        label: wp.label,
+                        bodyName: wp.body_name,
+                        system: wp.system,
+                        latDeg: wp.lat_deg,
+                        lonDeg: wp.lon_deg,
+                        altM: wp.alt_m,
+                        scar: wp.scar,
+                        omKm: wp.om_km ?? null,
+                      })
+                    }
+                  >
+                    <Navigation size={11} /> Rumbo
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    title="Eliminar waypoint"
+                    onClick={() => onDeleteWaypoint(wp.id)}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Roster en vivo */}
       <div className="results-list">
         {!connected ? (
           <div className="empty-state">
-            Únete a una sala de Escuadra para ver vida, escudos, oxígeno, nave y alertas médicas de
-            tus Hermanos en tiempo real.
+            Únete a una sala de Escuadra para ver vida, escudos, oxígeno, nave, coordenadas
+            /showlocation y alertas médicas de tus Hermanos en tiempo real.
           </div>
         ) : members.length === 0 ? (
           <div className="empty-state">Esperando latido de telemetría de la Escuadra…</div>
@@ -281,9 +360,37 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
                   <span style={{ color: 'var(--silver)' }}>
                     {config.streamer_opsec_mode
                       ? '[VELO NAVAL OPSEC]'
-                      : m.location || 'En tránsito'}
+                      : m.fix && !m.fix.in_space
+                        ? `${m.fix.body_name} · ${m.fix.scar}`
+                        : m.location || 'En tránsito'}
                   </span>
                 </div>
+
+                {!isSelf && !config.streamer_opsec_mode && m.fix && !m.fix.in_space && (
+                  <div className="row-between" style={{ marginTop: 5 }}>
+                    <span className="muted-sm tabular-nums">
+                      Fix: {m.fix.lat_deg.toFixed(2)}°, {m.fix.lon_deg.toFixed(2)}°
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-gold-sm"
+                      onClick={() =>
+                        onNavigateToTarget({
+                          label: `Hermano ${m.name}`,
+                          bodyName: m.fix!.body_name,
+                          system: m.fix!.system,
+                          latDeg: m.fix!.lat_deg,
+                          lonDeg: m.fix!.lon_deg,
+                          altM: m.fix!.alt_m,
+                          scar: m.fix!.scar,
+                          omKm: m.fix!.om_km ?? null,
+                        })
+                      }
+                    >
+                      <Navigation size={11} /> Ir hacia Hermano
+                    </button>
+                  </div>
+                )}
 
                 {m.beacon_note && (
                   <div className="party-note">

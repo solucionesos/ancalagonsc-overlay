@@ -22,6 +22,8 @@ import {
 } from './services/bridge';
 import {
   leavePartyRoom,
+  publishPartyWaypoint,
+  removePartyWaypoint,
   sendPartyBeacon,
   sendPartyHeartbeat,
   subscribePartyStream,
@@ -53,6 +55,7 @@ import type {
   PartyMemberStatus,
   RouteSolution,
   SessionRecord,
+  SquadWaypoint,
   TelemetrySnapshot,
 } from './types';
 
@@ -131,6 +134,7 @@ export const App: React.FC = () => {
   const [partyConnected, setPartyConnected] = useState(false);
   const [partyRoom, setPartyRoom] = useState('');
   const [partyMembers, setPartyMembers] = useState<PartyMemberState[]>([]);
+  const [partyWaypoints, setPartyWaypoints] = useState<SquadWaypoint[]>([]);
   const [beaconActive, setBeaconActive] = useState(false);
   const [beaconNote, setBeaconNote] = useState('');
 
@@ -153,6 +157,16 @@ export const App: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const telemetryRef = useRef<TelemetrySnapshot>(EMPTY_TELEMETRY);
   const gameLogRef = useRef<GameLogState>(EMPTY_GAMELOG);
+  const locationFixRef = useRef<LocationFix | null>(null);
+  const staleQtRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    locationFixRef.current = locationFix;
+  }, [locationFix]);
+
+  useEffect(() => {
+    staleQtRef.current = staleQt;
+  }, [staleQt]);
 
   useEffect(() => {
     configRef.current = config;
@@ -394,6 +408,22 @@ export const App: React.FC = () => {
       status,
       rescue_beacon: beaconRef.current.active,
       beacon_note: beaconRef.current.active ? beaconRef.current.note : undefined,
+      fix:
+        !cfg.streamer_opsec_mode &&
+        !staleQtRef.current &&
+        locationFixRef.current &&
+        !locationFixRef.current.in_space
+          ? {
+              system: locationFixRef.current.system,
+              body_name: locationFixRef.current.body_name,
+              lat_deg: locationFixRef.current.lat_deg,
+              lon_deg: locationFixRef.current.lon_deg,
+              alt_m: locationFixRef.current.alt_m,
+              scar: locationFixRef.current.scar,
+              om_km: locationFixRef.current.om_km ?? null,
+              in_space: false,
+            }
+          : undefined,
     };
   }, []);
 
@@ -434,6 +464,7 @@ export const App: React.FC = () => {
     setPartyConnected(false);
     setPartyRoom('');
     setPartyMembers([]);
+    setPartyWaypoints([]);
     setBeaconActive(false);
     syncHudFromRoster(false, '', []);
   }, [partyRoom, syncHudFromRoster]);
@@ -454,6 +485,19 @@ export const App: React.FC = () => {
         onRoster: (rCode, list) => {
           setPartyMembers(list);
           syncHudFromRoster(true, rCode, list);
+        },
+        onWaypoints: (_rCode, list) => {
+          setPartyWaypoints(list);
+        },
+        onWaypointAdded: (_rCode, wp) => {
+          const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
+          if (wp.source === 'overlay' && selfName && wp.created_by === selfName) return;
+          showCabinToast(
+            `${wp.source === 'web' ? 'NEXO ESTELAR' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
+          );
+          if (configRef.current.voice_enabled) {
+            void bridgeTestVoice('ubicacion_registrada', 'eva', 'Coordinates locked.');
+          }
         },
         onRescueAlert: (_rCode, member) => {
           if (member.id === partySelfIdRef.current) return;
@@ -503,6 +547,40 @@ export const App: React.FC = () => {
           note,
         );
       }
+    },
+    [partyRoom],
+  );
+
+  const handleShareWaypoint = useCallback(
+    async (target: NavTarget) => {
+      if (!partyRoom) return;
+      const author =
+        brotherRef.current?.display_name ||
+        configRef.current.party_callsign ||
+        'Hermano del Vacío';
+      const ok = await publishPartyWaypoint(configRef.current.grimoire_url, partyRoom, {
+        label: target.label,
+        system: target.system,
+        body_name: target.bodyName,
+        lat_deg: target.latDeg,
+        lon_deg: target.lonDeg,
+        alt_m: target.altM,
+        scar: target.scar,
+        om_km: target.omKm ?? null,
+        kind: 'rally',
+        created_by: author,
+      });
+      if (ok) {
+        showCabinToast(`Waypoint enviado a Escuadra ${partyRoom}: ${target.label}`);
+      }
+    },
+    [partyRoom, showCabinToast],
+  );
+
+  const handleDeleteWaypoint = useCallback(
+    (waypointId: string) => {
+      if (!partyRoom) return;
+      void removePartyWaypoint(configRef.current.grimoire_url, partyRoom, waypointId);
     },
     [partyRoom],
   );
@@ -637,6 +715,7 @@ export const App: React.FC = () => {
           partyConnected={partyConnected}
           partyRoom={partyRoom}
           partyMembers={partyMembers}
+          partyWaypoints={partyWaypoints}
           partySelfId={partySelfIdRef.current}
           beaconActive={beaconActive}
           beaconNote={beaconNote}
@@ -649,6 +728,8 @@ export const App: React.FC = () => {
           driftM={driftM}
           onSetNavTarget={setNavTarget}
           onSetNavMode={setNavMode}
+          onShareWaypoint={handleShareWaypoint}
+          onDeleteWaypoint={handleDeleteWaypoint}
           onSubmitShowLocation={handleSubmitShowLocation}
           requestedTab={requestedTab}
           onRequestedTabHandled={() => setRequestedTab(null)}

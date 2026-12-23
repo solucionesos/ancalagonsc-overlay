@@ -228,6 +228,17 @@ export interface TradeRoute {
 
 export type PartyMemberStatus = 'ok' | 'herido' | 'critico' | 'disuelto';
 
+export interface PartyMemberFix {
+  system: string;
+  body_name: string;
+  lat_deg: number;
+  lon_deg: number;
+  alt_m: number;
+  scar: string;
+  om_km?: number | null;
+  in_space: boolean;
+}
+
 export interface PartyMemberState {
   id: string;
   name: string;
@@ -242,7 +253,26 @@ export interface PartyMemberState {
   status: PartyMemberStatus;
   rescue_beacon: boolean;
   beacon_note?: string;
+  fix?: PartyMemberFix;
   updated_at: number;
+}
+
+export type SquadWaypointKind = 'rally' | 'extraction' | 'mining' | 'target';
+
+export interface SquadWaypoint {
+  id: string;
+  label: string;
+  system: string;
+  body_name: string;
+  lat_deg: number;
+  lon_deg: number;
+  alt_m: number;
+  scar: string;
+  om_km?: number | null;
+  kind: SquadWaypointKind;
+  created_by: string;
+  source: 'overlay' | 'web';
+  created_at: number;
 }
 
 export interface PartyRoomSummary {
