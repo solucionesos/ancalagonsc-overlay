@@ -34,10 +34,22 @@ pub struct OverlayConfig {
     pub auto_start_with_sc: bool,
     #[serde(default = "default_auto_start_channel")]
     pub auto_start_channel: String, // "live" | "ptu" | "both"
+    #[serde(default = "default_hotkey_toggle")]
+    pub hotkey_toggle_overlay: String,
+    #[serde(default = "default_hotkey_ghost")]
+    pub hotkey_ghost_mode: String,
 }
 
 fn default_auto_start_channel() -> String {
     "live".to_string()
+}
+
+fn default_hotkey_toggle() -> String {
+    "Alt+1".to_string()
+}
+
+fn default_hotkey_ghost() -> String {
+    "Alt+0".to_string()
 }
 
 impl Default for OverlayConfig {
@@ -63,6 +75,8 @@ impl Default for OverlayConfig {
             party_role: "Centinela del Vacío".to_string(),
             auto_start_with_sc: false,
             auto_start_channel: "live".to_string(),
+            hotkey_toggle_overlay: "Alt+1".to_string(),
+            hotkey_ghost_mode: "Alt+0".to_string(),
         }
     }
 }

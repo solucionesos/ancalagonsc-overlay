@@ -23,7 +23,10 @@ pub struct TelemetrySnapshot {
     pub manufacturer: String,
     pub speed: f32,
     pub altitude: f32,
+    pub radar_altitude: Option<f32>,
+    pub vertical_speed: f32,
     pub heading: f32,
+    pub gpws_warning: String, // "none" | "too_low" | "sink_rate" | "pull_up"
     pub hydrogen_fuel: f32,
     pub quantum_fuel: f32,
     pub shield_pct: f32,
@@ -51,6 +54,7 @@ struct PrevFlags {
     coupled: bool,
     lights_on: bool,
     shield_alert_level: u8, // 0=nominal, 1=minor(25/50), 2=major(15)
+    gpws_level: u8,         // 0=none, 1=too_low, 2=sink_rate, 3=pull_up
 }
 
 pub fn start_telemetry_worker(
@@ -202,6 +206,19 @@ pub fn start_telemetry_worker(
                                                     if let Some(inst) = fl.instruments {
                                                         snap.speed = inst.speed;
                                                         snap.altitude = inst.altitude;
+                                                        snap.radar_altitude = if inst.radar_altitude.is_finite()
+                                                            && inst.radar_altitude >= 0.0
+                                                            && inst.radar_altitude < 1e9
+                                                        {
+                                                            Some(inst.radar_altitude)
+                                                        } else {
+                                                            None
+                                                        };
+                                                        snap.vertical_speed = if inst.vertical_speed_indicator.is_finite() {
+                                                            inst.vertical_speed_indicator
+                                                        } else {
+                                                            0.0
+                                                        };
                                                         snap.heading = inst.heading;
                                                         snap.hydrogen_fuel = inst.hydrogen_fuel;
                                                         snap.quantum_fuel = inst.quantum_fuel;
@@ -210,6 +227,14 @@ pub fn start_telemetry_worker(
                                             }
                                         }
 
+                                        let gpws_lvl = compute_gpws_level(&snap);
+                                        snap.gpws_warning = match gpws_lvl {
+                                            3 => "pull_up".to_string(),
+                                            2 => "sink_rate".to_string(),
+                                            1 => "too_low".to_string(),
+                                            _ => "none".to_string(),
+                                        };
+
                                         detect_transitions(
                                             &app,
                                             &config,
@@ -217,6 +242,7 @@ pub fn start_telemetry_worker(
                                             &mut prev,
                                             &snap,
                                             shield_alert,
+                                            gpws_lvl,
                                         );
                                         let _ = app.emit("telemetry:frame", &snap);
                                     }
@@ -270,6 +296,37 @@ fn fire_event(
     }
 }
 
+fn compute_gpws_level(snap: &TelemetrySnapshot) -> u8 {
+    if !snap.connected || !snap.pilot_seated || snap.is_landed {
+        return 0;
+    }
+    let Some(radar_alt) = snap.radar_altitude else {
+        return 0;
+    };
+    if radar_alt >= 1500.0 {
+        return 0;
+    }
+    let vs = snap.vertical_speed;
+    if vs < -3.0 {
+        let tti = radar_alt / (-vs);
+        let (pull_s, sink_s, pull_alt, sink_alt) = if snap.gear_down {
+            (2.5, 5.0, 400.0, 600.0)
+        } else {
+            (5.0, 10.0, 800.0, 1200.0)
+        };
+        if tti <= pull_s && radar_alt < pull_alt {
+            return 3; // pull_up
+        }
+        if tti <= sink_s && radar_alt < sink_alt {
+            return 2; // sink_rate
+        }
+    }
+    if !snap.gear_down && radar_alt < 120.0 && snap.speed > 120.0 && radar_alt < snap.speed * 0.85 {
+        return 1; // too_low
+    }
+    0
+}
+
 fn detect_transitions(
     app: &AppHandle,
     config: &Arc<Mutex<OverlayConfig>>,
@@ -277,6 +334,7 @@ fn detect_transitions(
     prev: &mut PrevFlags,
     snap: &TelemetrySnapshot,
     shield_alert: u8,
+    gpws_lvl: u8,
 ) {
     if !prev.initialized {
         prev.initialized = true;
@@ -288,6 +346,7 @@ fn detect_transitions(
         prev.coupled = snap.coupled;
         prev.lights_on = snap.lights_on;
         prev.shield_alert_level = shield_alert;
+        prev.gpws_level = gpws_lvl;
         return;
     }
 
@@ -366,6 +425,14 @@ fn detect_transitions(
             fire_event(app, config, audio, "escudos_25");
         }
     }
+    if gpws_lvl > prev.gpws_level {
+        match gpws_lvl {
+            3 => fire_event(app, config, audio, "gpws_pull_up"),
+            2 => fire_event(app, config, audio, "gpws_sink_rate"),
+            1 => fire_event(app, config, audio, "gpws_too_low"),
+            _ => {}
+        }
+    }
 
     prev.pilot_seated = snap.pilot_seated;
     prev.power_on = snap.power_on;
@@ -375,4 +442,5 @@ fn detect_transitions(
     prev.coupled = snap.coupled;
     prev.lights_on = snap.lights_on;
     prev.shield_alert_level = shield_alert;
+    prev.gpws_level = gpws_lvl;
 }

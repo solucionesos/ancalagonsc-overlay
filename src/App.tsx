@@ -5,12 +5,15 @@ import { CABIN_EVENTS } from './data/cabinEvents';
 import {
   bridgeEmitPartyHudState,
   bridgeGetConfig,
+  bridgeGetLastLocationFix,
+  bridgeGetLocationHistory,
   bridgeGetSessions,
   bridgeKvGet,
   bridgeKvSet,
   bridgeOpenExternal,
   bridgeRecordSessionTick,
   bridgeSetInteractive,
+  bridgeSubmitShowLocation,
   bridgeTestVoice,
   bridgeUpdateConfig,
   DEFAULT_CONFIG,
@@ -34,6 +37,7 @@ import type {
   CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
+  LocationFix,
   OverlayConfig,
   PartyHudState,
   PartyMemberState,
@@ -51,7 +55,10 @@ const EMPTY_TELEMETRY: TelemetrySnapshot = {
   manufacturer: '',
   speed: 0,
   altitude: 0,
+  radar_altitude: null,
+  vertical_speed: 0,
   heading: 0,
+  gpws_warning: 'none',
   hydrogen_fuel: 0,
   quantum_fuel: 0,
   shield_pct: 100,
@@ -97,6 +104,8 @@ export const App: React.FC = () => {
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [requestedTab, setRequestedTab] = useState<DockTab | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [locationFix, setLocationFix] = useState<LocationFix | null>(null);
+  const [locationHistory, setLocationHistory] = useState<LocationFix[]>([]);
 
   // Fase 4: Escuadra en vivo
   const [partyHud, setPartyHud] = useState<PartyHudState | null>(null);
@@ -169,6 +178,15 @@ export const App: React.FC = () => {
     setSessions(list);
   }, []);
 
+  const refreshLocationHistory = useCallback(async () => {
+    const [last, hist] = await Promise.all([
+      bridgeGetLastLocationFix(),
+      bridgeGetLocationHistory(),
+    ]);
+    if (last) setLocationFix(last);
+    setLocationHistory(hist);
+  }, []);
+
   // Carga inicial desde SQLite + sc.ancalagongames.com
   useEffect(() => {
     void (async () => {
@@ -181,6 +199,7 @@ export const App: React.FC = () => {
       if (cachedCat) setCatalog(cachedCat);
       if (savedAltar) setAltar(savedAltar);
       void refreshSessions();
+      void refreshLocationHistory();
       void handleSyncCatalog(cfg.grimoire_url, false);
 
       if (cfg.grimoire_token) {
@@ -204,6 +223,16 @@ export const App: React.FC = () => {
       onGameLog: setGameLog,
       onConfigUpdated: setConfig,
       onPartyHudState: setPartyHud,
+      onLocationFix: (fix) => {
+        setLocationFix(fix);
+        void bridgeGetLocationHistory().then(setLocationHistory);
+        if (!configRef.current.streamer_opsec_mode) {
+          const msg = fix.in_space
+            ? `${fix.body_name} (${Math.round(fix.distance_km)} km)`
+            : `${fix.body_name} · ${fix.scar} · ${fix.sun.summary}`;
+          showCabinToast(msg);
+        }
+      },
       onSwitchTab: (tab) => {
         if (
           tab === 'codice' ||
@@ -234,7 +263,7 @@ export const App: React.FC = () => {
     });
 
     return () => cleanup();
-  }, [handleSyncCatalog, refreshSessions, showCabinToast, viewMode]);
+  }, [handleSyncCatalog, refreshLocationHistory, refreshSessions, showCabinToast, viewMode]);
 
   // Registrar 30s de vuelo en SQLite automáticamente cuando hay telemetría activa (solo en ventana dock)
   useEffect(() => {
@@ -304,6 +333,13 @@ export const App: React.FC = () => {
   const handleTestVoice = async (eventId: string, sampleText: string) => {
     showCabinToast(sampleText);
     await bridgeTestVoice(eventId, config.voice_pack, sampleText);
+  };
+
+  const handleSubmitShowLocation = async (text: string) => {
+    const fix = await bridgeSubmitShowLocation(text);
+    setLocationFix(fix);
+    const hist = await bridgeGetLocationHistory();
+    setLocationHistory(hist);
   };
 
   // Fase 4: Enviar latido de telemetría a la sala de Escuadra cada 2.5s
@@ -454,6 +490,7 @@ export const App: React.FC = () => {
           telemetry={telemetry}
           gameLog={gameLog}
           partyHud={partyHud}
+          locationFix={locationFix}
           interactive={interactive}
           toastText={toastText}
         />
@@ -475,6 +512,9 @@ export const App: React.FC = () => {
           partySelfId={partySelfIdRef.current}
           beaconActive={beaconActive}
           beaconNote={beaconNote}
+          locationFix={locationFix}
+          locationHistory={locationHistory}
+          onSubmitShowLocation={handleSubmitShowLocation}
           requestedTab={requestedTab}
           onRequestedTabHandled={() => setRequestedTab(null)}
           onJoinParty={handleJoinParty}

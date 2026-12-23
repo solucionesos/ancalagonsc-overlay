@@ -3,11 +3,14 @@ import {
   BookOpen,
   Clock,
   Compass,
+  Crosshair,
   ExternalLink,
   EyeOff,
   Flame,
+  Keyboard,
   Pickaxe,
   Play,
+  RotateCcw,
   Settings,
   Truck,
   UserCheck,
@@ -21,6 +24,7 @@ import type {
   CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
+  LocationFix,
   OverlayConfig,
   PartyMemberState,
   SessionRecord,
@@ -29,6 +33,7 @@ import type {
 import { CABIN_EVENTS } from '../data/cabinEvents';
 import { AltarPanel } from './AltarPanel';
 import { CodicePanel } from './CodicePanel';
+import { LocationPanel } from './LocationPanel';
 import { MiningPanel } from './MiningPanel';
 import { PartyPanel } from './PartyPanel';
 import { PyamSessionPanel } from './PyamSessionPanel';
@@ -58,6 +63,9 @@ interface ConcilioDockProps {
   partySelfId: string;
   beaconActive: boolean;
   beaconNote: string;
+  locationFix: LocationFix | null;
+  locationHistory: LocationFix[];
+  onSubmitShowLocation: (text: string) => Promise<void>;
   requestedTab?: DockTab | null;
   onRequestedTabHandled?: () => void;
   onJoinParty: (roomCode: string) => void;
@@ -88,6 +96,9 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   partySelfId,
   beaconActive,
   beaconNote,
+  locationFix,
+  locationHistory,
+  onSubmitShowLocation,
   requestedTab,
   onRequestedTabHandled,
   onJoinParty,
@@ -103,7 +114,10 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   onTestVoice,
 }) => {
   const [tab, setTab] = useState<DockTab>('codice');
-  const [campoSubTab, setCampoSubTab] = useState<'mineria' | 'comercio'>('mineria');
+  const [campoSubTab, setCampoSubTab] = useState<'mineria' | 'comercio' | 'ubicacion'>('mineria');
+  const [recordingKey, setRecordingKey] = useState<
+    null | 'hotkey_toggle_overlay' | 'hotkey_ghost_mode'
+  >(null);
 
   useEffect(() => {
     if (requestedTab) {
@@ -111,6 +125,49 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       onRequestedTabHandled?.();
     }
   }, [requestedTab, onRequestedTabHandled]);
+
+  useEffect(() => {
+    if (!recordingKey) return;
+    const onCapture = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setRecordingKey(null);
+        return;
+      }
+      if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
+        return;
+      }
+      const parts: string[] = [];
+      if (e.ctrlKey) parts.push('Ctrl');
+      if (e.altKey) parts.push('Alt');
+      if (e.shiftKey) parts.push('Shift');
+
+      let mainKey = '';
+      if (/^Digit[0-9]$/.test(e.code)) mainKey = e.code.slice(5);
+      else if (/^Key[A-Z]$/.test(e.code)) mainKey = e.code.slice(3);
+      else if (/^F([1-9]|1[0-2])$/.test(e.key)) mainKey = e.key.toUpperCase();
+      else if (e.code === 'Space') mainKey = 'Space';
+      else if (e.code === 'Tab') mainKey = 'Tab';
+      else if (e.code === 'Backquote') mainKey = '`';
+      else if (e.code === 'Minus') mainKey = '-';
+      else if (e.code === 'Equal') mainKey = '=';
+      else if (e.code === 'BracketLeft') mainKey = '[';
+      else if (e.code === 'BracketRight') mainKey = ']';
+      else if (['Insert', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+        mainKey = e.key;
+      }
+
+      if (!mainKey) return;
+      parts.push(mainKey);
+      const combo = parts.join('+');
+      onUpdateConfig({ ...config, [recordingKey]: combo });
+      setRecordingKey(null);
+    };
+
+    window.addEventListener('keydown', onCapture, true);
+    return () => window.removeEventListener('keydown', onCapture, true);
+  }, [recordingKey, config, onUpdateConfig]);
 
   const toggleEvent = (eventId: string) => {
     const set = new Set(config.disabled_events);
@@ -221,14 +278,14 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
 
         {tab === 'campo' && (
           <div className="dock-section">
-            <div className="campo-subtabs">
+            <div className="campo-subtabs campo-subtabs-3">
               <button
                 type="button"
                 className={`dock-tab ${campoSubTab === 'mineria' ? 'active' : ''}`}
                 onClick={() => setCampoSubTab('mineria')}
               >
                 <Pickaxe size={13} />
-                <span>Minería (RS & Fractura)</span>
+                <span>Minería</span>
               </button>
               <button
                 type="button"
@@ -236,13 +293,27 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 onClick={() => setCampoSubTab('comercio')}
               >
                 <Truck size={13} />
-                <span>Comercio (SCU / UEX)</span>
+                <span>Comercio</span>
+              </button>
+              <button
+                type="button"
+                className={`dock-tab ${campoSubTab === 'ubicacion' ? 'active' : ''}`}
+                onClick={() => setCampoSubTab('ubicacion')}
+              >
+                <Crosshair size={13} />
+                <span>Ubicación</span>
               </button>
             </div>
             {campoSubTab === 'mineria' ? (
               <MiningPanel config={config} onUpdateConfig={onUpdateConfig} />
-            ) : (
+            ) : campoSubTab === 'comercio' ? (
               <TradePanel config={config} />
+            ) : (
+              <LocationPanel
+                lastFix={locationFix}
+                history={locationHistory}
+                onSubmitManual={onSubmitShowLocation}
+              />
             )}
           </div>
         )}
@@ -489,6 +560,77 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               </div>
             </div>
 
+            <div className="status-card">
+              <div className="row-between" style={{ marginBottom: 6 }}>
+                <span
+                  className="field-label"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Keyboard size={13} /> ATAJOS GLOBALES (HOTKEYS)
+                </span>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() =>
+                    onUpdateConfig({
+                      ...config,
+                      hotkey_toggle_overlay: 'Alt+1',
+                      hotkey_ghost_mode: 'Alt+0',
+                    })
+                  }
+                >
+                  <RotateCcw size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                  Restaurar
+                </button>
+              </div>
+              <div className="fracture-grid">
+                <div className="roi-field">
+                  <span>Abrir / Ocultar Overlay</span>
+                  <button
+                    type="button"
+                    className={`mini-btn ${
+                      recordingKey === 'hotkey_toggle_overlay' ? 'active-gold' : ''
+                    }`}
+                    style={{ padding: '0.38rem 0.5rem', fontSize: '0.78rem' }}
+                    onClick={() =>
+                      setRecordingKey(
+                        recordingKey === 'hotkey_toggle_overlay'
+                          ? null
+                          : 'hotkey_toggle_overlay',
+                      )
+                    }
+                  >
+                    {recordingKey === 'hotkey_toggle_overlay'
+                      ? 'Pulsa combinación… (Esc)'
+                      : config.hotkey_toggle_overlay || 'Alt+1'}
+                  </button>
+                </div>
+                <div className="roi-field">
+                  <span>Modo Fantasma (Ocultar)</span>
+                  <button
+                    type="button"
+                    className={`mini-btn ${
+                      recordingKey === 'hotkey_ghost_mode' ? 'active-gold' : ''
+                    }`}
+                    style={{ padding: '0.38rem 0.5rem', fontSize: '0.78rem' }}
+                    onClick={() =>
+                      setRecordingKey(
+                        recordingKey === 'hotkey_ghost_mode' ? null : 'hotkey_ghost_mode',
+                      )
+                    }
+                  >
+                    {recordingKey === 'hotkey_ghost_mode'
+                      ? 'Pulsa combinación… (Esc)'
+                      : config.hotkey_ghost_mode || 'Alt+0'}
+                  </button>
+                </div>
+              </div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 5 }}>
+                Admite Ctrl / Alt / Shift + tecla (0-9, A-Z, F1-F12, Insert, Home, etc.). Se aplica
+                al instante sin reiniciar.
+              </div>
+            </div>
+
             <div className="field-group">
               <label className="field-label">Clave Telemetría gRPC (Auto-detectada de attributes.xml)</label>
               <input
@@ -517,7 +659,10 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
       </div>
 
       <footer className="dock-footer">
-        <span>Alt+1 Menú · Alt+2 Campo · Alt+3 Escuadra · Alt+0 Fantasma</span>
+        <span>
+          {config.hotkey_toggle_overlay || 'Alt+1'} Menú · Alt+2 Campo · Alt+3 Escuadra ·{' '}
+          {config.hotkey_ghost_mode || 'Alt+0'} Fantasma
+        </span>
         <span className="gold-text">IN NOMINI OBLIVIONIS</span>
       </footer>
     </aside>

@@ -144,6 +144,26 @@
       "Medical alert: Brother down.",
       "Critical squad casualty detected.",
       "Vigilia alert: extraction required."
+    ],
+    "gpws_pull_up": [
+      "Terrain! Pull up!",
+      "Pull up! Impact imminent!",
+      "Warning: terrain ahead, pull up!"
+    ],
+    "gpws_sink_rate": [
+      "Warning: sink rate.",
+      "Excessive descent rate.",
+      "Caution: sink rate."
+    ],
+    "gpws_too_low": [
+      "Caution: terrain too low.",
+      "Low altitude warning.",
+      "Minimum altitude."
+    ],
+    "ubicacion_registrada": [
+      "Coordinates locked.",
+      "Location fix recorded.",
+      "Planetary coordinates acquired."
     ]
   }
 }

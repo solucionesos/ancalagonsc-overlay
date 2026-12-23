@@ -1,9 +1,11 @@
 mod audio;
 mod autostart;
+mod clipboard;
 mod config;
 mod db;
 mod gamelog;
 mod mining_ocr;
+mod showlocation;
 mod telemetry;
 
 use audio::CabinAudioEngine;
@@ -11,6 +13,7 @@ use autostart::{start_sc_process_watcher, sync_windows_autostart};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
 use mining_ocr::{capture_and_ocr_rs, RoiRect, RsScanResult};
+use showlocation::{decode_showlocation, LocationFix};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,6 +32,7 @@ struct AppState {
     db: Arc<LocalDb>,
     session_id: i64,
     dock_visible: Mutex<bool>,
+    last_fix: Arc<Mutex<Option<LocationFix>>>,
 }
 
 #[tauri::command]
@@ -106,6 +110,49 @@ struct PartyHudPayload {
 #[tauri::command]
 fn emit_party_hud_state(app: tauri::AppHandle, payload: PartyHudPayload) -> Result<(), String> {
     app.emit("party:hud_state", payload).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn submit_showlocation(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<LocationFix, String> {
+    let fix = decode_showlocation(&text, "manual")
+        .ok_or_else(|| "Formato inválido. Usa la salida de /showlocation (Coordinates: x:... y:... z:...)".to_string())?;
+    if let Ok(mut guard) = state.last_fix.lock() {
+        *guard = Some(fix.clone());
+    }
+    let _ = state.db.save_location_fix(&fix);
+    let _ = app.emit("location:fix", &fix);
+    let _ = app.emit("cabin:event", "ubicacion_registrada");
+    if let Ok(cfg) = state.config.lock() {
+        if cfg.voice_enabled && !cfg.disabled_events.contains("ubicacion_registrada") {
+            let _ = state.audio.play_event(
+                &cfg.voice_pack,
+                "ubicacion_registrada",
+                cfg.master_volume,
+                2,
+            );
+        }
+    }
+    Ok(fix)
+}
+
+#[tauri::command]
+fn get_last_location_fix(state: State<'_, AppState>) -> Result<Option<LocationFix>, String> {
+    if let Ok(guard) = state.last_fix.lock() {
+        if guard.is_some() {
+            return Ok(guard.clone());
+        }
+    }
+    let list = state.db.list_location_fixes(1)?;
+    Ok(list.into_iter().next())
+}
+
+#[tauri::command]
+fn get_location_history(state: State<'_, AppState>) -> Result<Vec<LocationFix>, String> {
+    state.db.list_location_fixes(20)
 }
 
 #[tauri::command]
@@ -188,42 +235,147 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
 }
 
 #[cfg(target_os = "windows")]
-fn start_win32_hotkey_poller(app: tauri::AppHandle) {
+#[derive(Debug, Clone, Copy)]
+struct ParsedHotkey {
+    alt: bool,
+    ctrl: bool,
+    shift: bool,
+    vk: i32,
+}
+
+#[cfg(target_os = "windows")]
+fn key_token_to_vk(token: &str) -> Option<i32> {
+    let up = token.trim().to_uppercase();
+    if up.len() == 1 {
+        let b = up.as_bytes()[0];
+        if (b'0'..=b'9').contains(&b) || (b'A'..=b'Z').contains(&b) {
+            return Some(b as i32);
+        }
+    }
+    match up.as_str() {
+        "F1" => Some(0x70),
+        "F2" => Some(0x71),
+        "F3" => Some(0x72),
+        "F4" => Some(0x73),
+        "F5" => Some(0x74),
+        "F6" => Some(0x75),
+        "F7" => Some(0x76),
+        "F8" => Some(0x77),
+        "F9" => Some(0x78),
+        "F10" => Some(0x79),
+        "F11" => Some(0x7A),
+        "F12" => Some(0x7B),
+        "TAB" => Some(0x09),
+        "SPACE" => Some(0x20),
+        "INSERT" | "INS" => Some(0x2D),
+        "DELETE" | "DEL" => Some(0x2E),
+        "HOME" => Some(0x24),
+        "END" => Some(0x23),
+        "PAGEUP" | "PGUP" => Some(0x21),
+        "PAGEDOWN" | "PGDN" => Some(0x22),
+        "BACKQUOTE" | "`" | "GRAVE" => Some(0xC0),
+        "MINUS" | "-" => Some(0xBD),
+        "EQUAL" | "=" => Some(0xBB),
+        "BRACKETLEFT" | "[" => Some(0xDB),
+        "BRACKETRIGHT" | "]" => Some(0xDD),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn parse_hotkey(spec: &str) -> Option<ParsedHotkey> {
+    let mut alt = false;
+    let mut ctrl = false;
+    let mut shift = false;
+    let mut vk: Option<i32> = None;
+
+    for raw in spec.split('+') {
+        let tok = raw.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        match tok.to_uppercase().as_str() {
+            "ALT" => alt = true,
+            "CTRL" | "CONTROL" => ctrl = true,
+            "SHIFT" => shift = true,
+            _ => vk = key_token_to_vk(tok),
+        }
+    }
+
+    vk.map(|code| ParsedHotkey {
+        alt,
+        ctrl,
+        shift,
+        vk: code,
+    })
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn is_hotkey_pressed(hk: ParsedHotkey, alt: bool, ctrl: bool, shift: bool) -> bool {
+    if hk.alt != alt || hk.ctrl != ctrl || hk.shift != shift {
+        return false;
+    }
+    (GetAsyncKeyState(hk.vk) as u16 & 0x8000) != 0
+}
+
+#[cfg(target_os = "windows")]
+fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayConfig>>) {
     std::thread::spawn(move || {
-        const VK_LMENU: i32 = 0xA4; // Alt Izquierdo
-        const VK_RMENU: i32 = 0xA5; // Alt Derecho
-        const VK_1: i32 = 0x31;
+        const VK_LMENU: i32 = 0xA4;
+        const VK_RMENU: i32 = 0xA5;
+        const VK_LCONTROL: i32 = 0xA2;
+        const VK_RCONTROL: i32 = 0xA3;
+        const VK_LSHIFT: i32 = 0xA0;
+        const VK_RSHIFT: i32 = 0xA1;
         const VK_2: i32 = 0x32;
         const VK_3: i32 = 0x33;
-        const VK_0: i32 = 0x30;
         const VK_M: i32 = 0x4D;
 
-        let mut prev_alt1 = false;
+        let default_toggle = parse_hotkey("Alt+1").unwrap();
+        let default_ghost = parse_hotkey("Alt+0").unwrap();
+
+        let mut prev_toggle = false;
+        let mut prev_ghost = false;
         let mut prev_alt2 = false;
         let mut prev_alt3 = false;
-        let mut prev_alt0 = false;
         let mut prev_altm = false;
 
         loop {
+            let (hk_toggle, hk_ghost) = {
+                config
+                    .lock()
+                    .map(|c| {
+                        (
+                            parse_hotkey(&c.hotkey_toggle_overlay).unwrap_or(default_toggle),
+                            parse_hotkey(&c.hotkey_ghost_mode).unwrap_or(default_ghost),
+                        )
+                    })
+                    .unwrap_or((default_toggle, default_ghost))
+            };
+
             unsafe {
                 let alt = (GetAsyncKeyState(VK_LMENU) as u16 & 0x8000) != 0
                     || (GetAsyncKeyState(VK_RMENU) as u16 & 0x8000) != 0;
-                let k1 = (GetAsyncKeyState(VK_1) as u16 & 0x8000) != 0;
-                let k2 = (GetAsyncKeyState(VK_2) as u16 & 0x8000) != 0;
-                let k3 = (GetAsyncKeyState(VK_3) as u16 & 0x8000) != 0;
-                let k0 = (GetAsyncKeyState(VK_0) as u16 & 0x8000) != 0;
-                let km = (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
+                let ctrl = (GetAsyncKeyState(VK_LCONTROL) as u16 & 0x8000) != 0
+                    || (GetAsyncKeyState(VK_RCONTROL) as u16 & 0x8000) != 0;
+                let shift = (GetAsyncKeyState(VK_LSHIFT) as u16 & 0x8000) != 0
+                    || (GetAsyncKeyState(VK_RSHIFT) as u16 & 0x8000) != 0;
 
-                let alt1 = alt && k1;
-                let alt2 = alt && k2;
-                let alt3 = alt && k3;
-                let alt0 = alt && k0;
-                let altm = alt && km;
+                let toggle_now = is_hotkey_pressed(hk_toggle, alt, ctrl, shift);
+                let ghost_now = is_hotkey_pressed(hk_ghost, alt, ctrl, shift);
+                let alt2 = alt && !ctrl && !shift && (GetAsyncKeyState(VK_2) as u16 & 0x8000) != 0;
+                let alt3 = alt && !ctrl && !shift && (GetAsyncKeyState(VK_3) as u16 & 0x8000) != 0;
+                let altm = alt && !ctrl && !shift && (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
 
-                if alt1 && !prev_alt1 {
+                if toggle_now && !prev_toggle {
                     let st = app.state::<AppState>();
                     let next = !st.dock_visible.lock().map(|g| *g).unwrap_or(false);
                     let _ = apply_dock_visibility(&app, &st, next);
+                }
+
+                if ghost_now && !prev_ghost {
+                    let st = app.state::<AppState>();
+                    let _ = apply_dock_visibility(&app, &st, false);
                 }
 
                 if alt2 && !prev_alt2 {
@@ -236,11 +388,6 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
                     let st = app.state::<AppState>();
                     let _ = apply_dock_visibility(&app, &st, true);
                     let _ = app.emit("overlay:switch_tab", "escuadra");
-                }
-
-                if alt0 && !prev_alt0 {
-                    let st = app.state::<AppState>();
-                    let _ = apply_dock_visibility(&app, &st, false);
                 }
 
                 if altm && !prev_altm {
@@ -259,10 +406,10 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle) {
                     }
                 }
 
-                prev_alt1 = alt1;
+                prev_toggle = toggle_now;
+                prev_ghost = ghost_now;
                 prev_alt2 = alt2;
                 prev_alt3 = alt3;
-                prev_alt0 = alt0;
                 prev_altm = altm;
             }
             std::thread::sleep(Duration::from_millis(40));
@@ -298,12 +445,19 @@ pub fn run() {
                 let _ = sync_windows_autostart(cfg.auto_start_with_sc);
             }
 
+            let initial_last_fix = local_db
+                .list_location_fixes(1)
+                .ok()
+                .and_then(|mut v| v.pop());
+            let last_fix_arc = Arc::new(Mutex::new(initial_last_fix));
+
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
                 audio: Arc::clone(&audio_engine),
                 db: Arc::clone(&local_db),
                 session_id,
                 dock_visible: Mutex::new(!watch_sc_mode),
+                last_fix: Arc::clone(&last_fix_arc),
             };
             app.manage(app_state);
 
@@ -344,7 +498,7 @@ pub fn run() {
 
             // Atajos globales nativos Win32 (funcionan siempre con Star Citizen en foco)
             #[cfg(target_os = "windows")]
-            start_win32_hotkey_poller(handle.clone());
+            start_win32_hotkey_poller(handle.clone(), Arc::clone(&initial_cfg));
 
             // Iniciar Telemetría gRPC (127.0.0.1:2942 + auto-passphrase) + Tailer de Game.log + Vigía SC
             start_sc_process_watcher(
@@ -358,9 +512,16 @@ pub fn run() {
                 Arc::clone(&audio_engine),
             );
             gamelog::start_gamelog_watcher(
+                handle.clone(),
+                Arc::clone(&initial_cfg),
+                Arc::clone(&audio_engine),
+            );
+            clipboard::start_clipboard_listener(
                 handle,
                 Arc::clone(&initial_cfg),
                 Arc::clone(&audio_engine),
+                Arc::clone(&local_db),
+                Arc::clone(&last_fix_arc),
             );
 
             Ok(())
@@ -375,7 +536,10 @@ pub fn run() {
             get_session_history,
             record_session_progress,
             scan_mining_rs,
-            emit_party_hud_state
+            emit_party_hud_state,
+            submit_showlocation,
+            get_last_location_fix,
+            get_location_history
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

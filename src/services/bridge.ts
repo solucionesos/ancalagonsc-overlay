@@ -1,5 +1,6 @@
 import type {
   GameLogState,
+  LocationFix,
   OverlayConfig,
   PartyHudState,
   RoiRect,
@@ -36,6 +37,8 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   party_role: 'Centinela del Vacío',
   auto_start_with_sc: false,
   auto_start_channel: 'live',
+  hotkey_toggle_overlay: 'Alt+1',
+  hotkey_ghost_mode: 'Alt+0',
 };
 
 export function isTauriRuntime(): boolean {
@@ -174,6 +177,30 @@ export async function bridgeEmitPartyHudState(payload: PartyHudState): Promise<v
   }
 }
 
+export async function bridgeSubmitShowLocation(text: string): Promise<LocationFix> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<LocationFix>('submit_showlocation', { text });
+  }
+  throw new Error('La decodificación nativa de /showlocation requiere ejecutar el Overlay en Tauri.');
+}
+
+export async function bridgeGetLastLocationFix(): Promise<LocationFix | null> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<LocationFix | null>('get_last_location_fix');
+  }
+  return null;
+}
+
+export async function bridgeGetLocationHistory(): Promise<LocationFix[]> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<LocationFix[]>('get_location_history');
+  }
+  return [];
+}
+
 export async function subscribeTauriEvents(handlers: {
   onInteractive: (val: boolean) => void;
   onTelemetry: (snap: TelemetrySnapshot) => void;
@@ -182,6 +209,7 @@ export async function subscribeTauriEvents(handlers: {
   onConfigUpdated: (cfg: OverlayConfig) => void;
   onSwitchTab?: (tab: string) => void;
   onPartyHudState?: (state: PartyHudState) => void;
+  onLocationFix?: (fix: LocationFix) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -195,6 +223,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<OverlayConfig>('config:updated', (e) => handlers.onConfigUpdated(e.payload)),
     listen<string>('overlay:switch_tab', (e) => handlers.onSwitchTab?.(e.payload)),
     listen<PartyHudState>('party:hud_state', (e) => handlers.onPartyHudState?.(e.payload)),
+    listen<LocationFix>('location:fix', (e) => handlers.onLocationFix?.(e.payload)),
   ]);
   return () => {
     for (const u of unsubs) u();

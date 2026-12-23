@@ -1,12 +1,30 @@
 import React from 'react';
-import { Shield, Volume2, VolumeX, Radio, Compass, Users, AlertTriangle } from 'lucide-react';
-import type { GameLogState, OverlayConfig, PartyHudState, TelemetrySnapshot } from '../types';
+import {
+  Shield,
+  Volume2,
+  VolumeX,
+  Radio,
+  Compass,
+  Users,
+  AlertTriangle,
+  Sun,
+  Moon,
+  Crosshair,
+} from 'lucide-react';
+import type {
+  GameLogState,
+  LocationFix,
+  OverlayConfig,
+  PartyHudState,
+  TelemetrySnapshot,
+} from '../types';
 
 interface GhostHudProps {
   config: OverlayConfig;
   telemetry: TelemetrySnapshot;
   gameLog: GameLogState;
   partyHud: PartyHudState | null;
+  locationFix: LocationFix | null;
   interactive: boolean;
   toastText: string | null;
 }
@@ -16,10 +34,12 @@ export const GhostHud: React.FC<GhostHudProps> = ({
   telemetry,
   gameLog,
   partyHud,
+  locationFix,
   interactive,
   toastText,
 }) => {
-  if (!config.ghost_hud_visible && !toastText && !partyHud?.alert_text) return null;
+  const gpwsActive = telemetry.connected && telemetry.gpws_warning && telemetry.gpws_warning !== 'none';
+  if (!config.ghost_hud_visible && !toastText && !partyHud?.alert_text && !gpwsActive) return null;
 
   const combatDim = config.combat_auto_fade && telemetry.in_combat && !interactive;
   const opacity = combatDim ? 0.25 : Math.min(config.overlay_opacity, 0.92);
@@ -81,10 +101,25 @@ export const GhostHud: React.FC<GhostHudProps> = ({
             </div>
           )}
 
-          {!config.streamer_opsec_mode && gameLog.location && (
-            <div className="ghost-chip ghost-muted">
-              <span>{gameLog.location}</span>
+          {!config.streamer_opsec_mode && locationFix && !locationFix.in_space ? (
+            <div className="ghost-chip ghost-muted tabular-nums">
+              <Crosshair size={11} style={{ color: 'var(--gold)' }} />
+              <span>{locationFix.body_name}</span>
+              <span className="ghost-sub">{locationFix.scar}</span>
+              {locationFix.sun.known &&
+                (locationFix.sun.is_day ? (
+                  <Sun size={11} style={{ color: 'var(--gold)' }} />
+                ) : (
+                  <Moon size={11} style={{ color: '#93c5fd' }} />
+                ))}
             </div>
+          ) : (
+            !config.streamer_opsec_mode &&
+            gameLog.location && (
+              <div className="ghost-chip ghost-muted">
+                <span>{gameLog.location}</span>
+              </div>
+            )
           )}
 
           {partyHud?.connected && (
@@ -105,29 +140,51 @@ export const GhostHud: React.FC<GhostHudProps> = ({
           <div className="ghost-chip ghost-muted">
             {config.voice_enabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
             <span>EVA</span>
-            <span className="ghost-kbd">Alt+1</span>
+            <span className="ghost-kbd">{config.hotkey_toggle_overlay || 'Alt+1'}</span>
           </div>
         </header>
       )}
 
-      {/* Alerta de Baliza de Sangre o Toast litúrgico discreto */}
-      {(partyHud?.alert_text || toastText) && (
+      {/* Alerta GPWS prioritaria, Baliza de Sangre o Toast litúrgico discreto */}
+      {gpwsActive ? (
         <div
-          className={`ghost-toast ${partyHud?.alert_text ? 'ghost-toast-rescue' : ''}`}
-          role="status"
+          className={`ghost-toast ${
+            telemetry.gpws_warning === 'pull_up' ? 'ghost-gpws-pullup' : 'ghost-gpws-warn'
+          }`}
+          role="alert"
         >
-          {partyHud?.alert_text ? (
-            <>
-              <AlertTriangle size={14} style={{ color: '#fca5a5', flexShrink: 0 }} />
-              <span>{partyHud.alert_text}</span>
-            </>
-          ) : (
-            <>
-              <span className="dot-crimson" />
-              <span>{toastText}</span>
-            </>
-          )}
+          <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+          <span className="tabular-nums">
+            <strong>
+              {telemetry.gpws_warning === 'pull_up'
+                ? 'PULL UP'
+                : telemetry.gpws_warning === 'sink_rate'
+                  ? 'SINK RATE'
+                  : 'TOO LOW'}
+            </strong>
+            {telemetry.radar_altitude !== null &&
+              ` · RADAR ${Math.round(telemetry.radar_altitude)}m · ${Math.round(telemetry.vertical_speed)} m/s`}
+          </span>
         </div>
+      ) : (
+        (partyHud?.alert_text || toastText) && (
+          <div
+            className={`ghost-toast ${partyHud?.alert_text ? 'ghost-toast-rescue' : ''}`}
+            role="status"
+          >
+            {partyHud?.alert_text ? (
+              <>
+                <AlertTriangle size={14} style={{ color: '#fca5a5', flexShrink: 0 }} />
+                <span>{partyHud.alert_text}</span>
+              </>
+            ) : (
+              <>
+                <span className="dot-crimson" />
+                <span>{toastText}</span>
+              </>
+            )}
+          </div>
+        )
       )}
     </>
   );

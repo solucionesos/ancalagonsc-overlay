@@ -36,7 +36,11 @@ export interface OverlayConfig {
   party_role: string;
   auto_start_with_sc: boolean;
   auto_start_channel: ScLaunchChannel;
+  hotkey_toggle_overlay: string;
+  hotkey_ghost_mode: string;
 }
+
+export type GpwsWarning = 'none' | 'too_low' | 'sink_rate' | 'pull_up';
 
 export interface TelemetrySnapshot {
   connected: boolean;
@@ -44,7 +48,10 @@ export interface TelemetrySnapshot {
   manufacturer: string;
   speed: number;
   altitude: number;
+  radar_altitude: number | null;
+  vertical_speed: number;
   heading: number;
+  gpws_warning: GpwsWarning;
   hydrogen_fuel: number;
   quantum_fuel: number;
   shield_pct: number;
@@ -59,6 +66,36 @@ export interface TelemetrySnapshot {
   health_pct: number;
   oxygen_pct: number;
   last_error: string;
+}
+
+export interface SolarInfo {
+  known: boolean;
+  is_day: boolean;
+  polar: 'day' | 'night' | null;
+  elev_deg: number;
+  sunrise_in_s: number | null;
+  sunset_in_s: number | null;
+  day_length_s: number | null;
+  summary: string;
+}
+
+export interface LocationFix {
+  timestamp_ms: number;
+  source: 'clipboard' | 'manual' | string;
+  raw_text: string;
+  raw: { x: number; y: number; z: number };
+  in_space: boolean;
+  system: string;
+  body_code: string;
+  body_name: string;
+  body_type: string;
+  lat_deg: number;
+  lon_deg: number;
+  alt_m: number;
+  distance_km: number;
+  scar: string;
+  om_km: number | null;
+  sun: SolarInfo;
 }
 
 export interface GameLogState {

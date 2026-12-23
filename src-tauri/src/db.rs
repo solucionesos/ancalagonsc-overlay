@@ -1,3 +1,4 @@
+use crate::showlocation::LocationFix;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -46,6 +47,15 @@ impl LocalDb {
                 location TEXT NOT NULL DEFAULT 'El Vacío',
                 flight_seconds INTEGER NOT NULL DEFAULT 0,
                 dissolutions INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS location_fixes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                timestamp_ms INTEGER NOT NULL,
+                system TEXT NOT NULL,
+                body_name TEXT NOT NULL,
+                scar TEXT NOT NULL,
+                payload_json TEXT NOT NULL
             );
             ",
         )
@@ -148,6 +158,49 @@ impl LocalDb {
         let mut out = Vec::new();
         for r in rows.flatten() {
             out.push(r);
+        }
+        Ok(out)
+    }
+
+    pub fn save_location_fix(&self, fix: &LocationFix) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let json = serde_json::to_string(fix).map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO location_fixes (timestamp_ms, system, body_name, scar, payload_json)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                fix.timestamp_ms,
+                fix.system,
+                fix.body_name,
+                fix.scar,
+                json
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        // Mantener los últimos 50 registros para mantener liviana la BD local
+        let _ = conn.execute(
+            "DELETE FROM location_fixes WHERE id NOT IN (SELECT id FROM location_fixes ORDER BY id DESC LIMIT 50)",
+            [],
+        );
+        Ok(())
+    }
+
+    pub fn list_location_fixes(&self, limit: i64) -> Result<Vec<LocationFix>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM location_fixes ORDER BY id DESC LIMIT ?1")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![limit], |row| {
+                let raw: String = row.get(0)?;
+                Ok(raw)
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for raw in rows.flatten() {
+            if let Ok(fix) = serde_json::from_str::<LocationFix>(&raw) {
+                out.push(fix);
+            }
         }
         Ok(out)
     }

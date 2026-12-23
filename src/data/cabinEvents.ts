@@ -31,4 +31,8 @@ export const CABIN_EVENTS: readonly CabinEventMeta[] = [
   { id: 'monitorizado_salida', label: 'Fuera de vigilancia', sample: 'Leaving monitored space.' },
   { id: 'muerte_pj', label: 'Disolución en el Vacío', sample: 'Void dissolution confirmed.' },
   { id: 'hermano_caido', label: 'Alerta Vigilia (Hermano caído)', sample: 'Medical alert: Brother down.' },
+  { id: 'gpws_pull_up', label: 'GPWS — Pull Up (Impacto inminente)', sample: 'Terrain! Pull up!' },
+  { id: 'gpws_sink_rate', label: 'GPWS — Sink Rate (Descenso rápido)', sample: 'Warning: sink rate.' },
+  { id: 'gpws_too_low', label: 'GPWS — Too Low (Altitud crítica)', sample: 'Caution: terrain too low.' },
+  { id: 'ubicacion_registrada', label: 'Ubicación /showlocation registrada', sample: 'Coordinates locked.' },
 ];
