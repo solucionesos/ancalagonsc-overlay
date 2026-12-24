@@ -698,6 +698,14 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
         {ocrError && (
           <div style={{ color: '#fca5a5', fontSize: '0.72rem', marginBottom: 6 }}>
             {ocrError}
+            {ocrResult && (
+              <div className="muted-sm" style={{ marginTop: 3, fontSize: '0.66rem', wordBreak: 'break-word' }}>
+                OCR leyó:{' '}
+                <code>
+                  {ocrResult.raw_text ? ocrResult.raw_text.slice(0, 140) : '(vacío — verifica modo Ventana sin bordes)'}
+                </code>
+              </div>
+            )}
           </div>
         )}
         {ocrResult && ocrResult.matches.length > 0 && (

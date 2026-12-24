@@ -43,13 +43,47 @@ pub struct RsScanResult {
     pub best_rs: Option<u32>,
 }
 
+/// Reduce a la mitad (2x2 box filter) un buffer BGRA si excede el límite de WinRT OcrEngine
+/// (en monitores ultrawide 3440x1440 o 4K el ancho supera MaxImageDimension=2600px).
+#[cfg(target_os = "windows")]
+fn downscale_bgra_if_needed(pixels: Vec<u8>, w: i32, h: i32, max_dim: i32) -> (Vec<u8>, i32, i32) {
+    if w <= max_dim && h <= max_dim {
+        return (pixels, w, h);
+    }
+    let nw = (w / 2).max(1);
+    let nh = (h / 2).max(1);
+    let mut out = vec![0u8; (nw as usize) * (nh as usize) * 4];
+    let stride = (w as usize) * 4;
+    for ny in 0..(nh as usize) {
+        let sy = ny * 2;
+        for nx in 0..(nw as usize) {
+            let sx = nx * 2;
+            let i00 = sy * stride + sx * 4;
+            let i10 = sy * stride + (sx + 1).min(w as usize - 1) * 4;
+            let i01 = (sy + 1).min(h as usize - 1) * stride + sx * 4;
+            let i11 = (sy + 1).min(h as usize - 1) * stride + (sx + 1).min(w as usize - 1) * 4;
+            let dst = (ny * (nw as usize) + nx) * 4;
+            for c in 0..3 {
+                let sum = pixels[i00 + c] as u32
+                    + pixels[i10 + c] as u32
+                    + pixels[i01 + c] as u32
+                    + pixels[i11 + c] as u32;
+                out[dst + c] = (sum / 4) as u8;
+            }
+            out[dst + 3] = 255;
+        }
+    }
+    (out, nw, nh)
+}
+
 #[cfg(target_os = "windows")]
 fn run_ocr_on_rect(x: i32, y: i32, w: i32, h: i32) -> Result<String, String> {
-    let bgra_pixels = capture_screen_bgra(x, y, w, h)?;
+    let raw_pixels = capture_screen_bgra(x, y, w, h)?;
+    let (bgra_pixels, ocr_w, ocr_h) = downscale_bgra_if_needed(raw_pixels, w, h, 2200);
 
     let ibuf = CryptographicBuffer::CreateFromByteArray(&bgra_pixels)
         .map_err(|e| format!("Error creando buffer OCR: {}", e))?;
-    let sbmp = SoftwareBitmap::CreateCopyFromBuffer(&ibuf, BitmapPixelFormat::Bgra8, w, h)
+    let sbmp = SoftwareBitmap::CreateCopyFromBuffer(&ibuf, BitmapPixelFormat::Bgra8, ocr_w, ocr_h)
         .map_err(|e| format!("Error creando SoftwareBitmap: {}", e))?;
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()

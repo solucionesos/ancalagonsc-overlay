@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use crate::showlocation::{compute_scar, find_body_by_name, find_body_by_radius_and_hint};
+use crate::showlocation::{
+    compute_scar, find_body_by_name, find_body_by_radius_and_hint, load_bodies,
+};
 
 fn default_source() -> String {
     "custom".to_string()
@@ -333,6 +335,69 @@ pub fn normalize_text(s: &str) -> String {
     out.trim().to_string()
 }
 
+/// Extrae coordenadas directas `LAT° LON°` del Starmap de Star Citizen (barra inferior izquierda:
+/// `NYX > NYX I > 0.00° -30.39° 7.50GM`) cuando el POI seleccionado no está todavía en el catálogo.
+fn extract_starmap_coords_poi(raw_text: &str, current_body_hint: Option<&str>) -> Option<CatalogPoi> {
+    static RE_DEG: OnceLock<Regex> = OnceLock::new();
+    let re = RE_DEG.get_or_init(|| {
+        Regex::new(r"(-?\d{1,2}\.\d{1,3})\s*[°º]\s*(-?\d{1,3}\.\d{1,3})\s*[°º]")
+            .expect("regex starmap coords inválida")
+    });
+    let caps = re.captures(raw_text)?;
+    let lat_deg = caps.get(1)?.as_str().parse::<f64>().ok()?;
+    let lon_deg = caps.get(2)?.as_str().parse::<f64>().ok()?;
+    if !lat_deg.is_finite() || !lon_deg.is_finite() || lat_deg.abs() > 90.0 || lon_deg.abs() > 180.0 {
+        return None;
+    }
+
+    // Detectar qué planeta/luna aparece mencionado en el texto OCR del Starmap
+    let norm_ocr = normalize_text(raw_text);
+    let detected_body = load_bodies()
+        .iter()
+        .find(|b| {
+            let bn = normalize_text(&b.name);
+            bn.len() >= 3 && norm_ocr.contains(&bn)
+        })
+        .or_else(|| current_body_hint.and_then(find_body_by_name));
+
+    let (body_name, system, om_km) = if let Some(b) = detected_body {
+        (b.name.clone(), b.system.clone(), Some(b.om_km))
+    } else {
+        (
+            current_body_hint.unwrap_or("Planeta actual").to_string(),
+            "STANTON".to_string(),
+            None,
+        )
+    };
+
+    // Intentar leer un nombre de POI cercano a OUTPOST / SETTLEMENT / HUB / SITE en el texto OCR
+    static RE_POI_NAME: OnceLock<Regex> = OnceLock::new();
+    let re_name = RE_POI_NAME.get_or_init(|| {
+        Regex::new(r"(?i)([A-Z0-9][A-Z0-9' -]{2,34}?\b(?:MAIN SITE|OUTPOST|HUB|STATION|DEPOT|MINE|CAVE|RIDGE|HOLD|FORD|JUNCTION|PARK|RANGE|POINT|FIELD|LANDINGS|REST|CLEARING|COVE|FARM|FARMS|YARD|CENTER))\b")
+            .expect("regex poi name inválida")
+    });
+    let label = re_name
+        .captures(raw_text)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str().trim().to_string())
+        .filter(|s| s.len() >= 4)
+        .unwrap_or_else(|| format!("Starmap {} ({:.2}°, {:.2}°)", body_name, lat_deg, lon_deg));
+
+    Some(CatalogPoi {
+        id: format!("starmap-{:.2}-{:.2}", lat_deg, lon_deg),
+        name: label,
+        body_name,
+        system,
+        category: "starmap".to_string(),
+        lat_deg,
+        lon_deg,
+        alt_m: 0.0,
+        scar: compute_scar(lat_deg, lon_deg),
+        om_km,
+        source: "starmap_ocr".to_string(),
+    })
+}
+
 /// Busca qué POIs del catálogo (incluidos detectados y guardados) aparecen en el texto OCR del Starmap/HUD.
 pub fn match_pois_from_ocr_text(
     raw_text: &str,
@@ -392,6 +457,15 @@ pub fn match_pois_from_ocr_text(
                 score,
             });
         }
+    }
+
+    // Fallback inteligente: si el Starmap muestra coordenadas `Lat° Lon°`, añadirlas como destino OCR directo
+    if let Some(starmap_poi) = extract_starmap_coords_poi(raw_text, current_body_hint) {
+        let score = if scored.is_empty() { 90 } else { 72 };
+        scored.push(PoiOcrMatch {
+            poi: starmap_poi,
+            score,
+        });
     }
 
     scored.sort_by(|a, b| b.score.cmp(&a.score));

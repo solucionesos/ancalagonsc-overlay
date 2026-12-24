@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "ancalagon-overlay"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "dirs 5.0.1",
  "prost",

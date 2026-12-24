@@ -157,7 +157,7 @@ fn scan_initial_surrogates(
         return;
     };
     let len = meta.len();
-    let start = len.saturating_sub(512 * 1024);
+    let start = len.saturating_sub(16 * 1024 * 1024);
     let Ok(mut file) = File::open(log_path) else {
         return;
     };
