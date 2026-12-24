@@ -15,7 +15,8 @@ use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
 use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanResult};
 use poi::{
-    custom_pois_path, match_pois_from_ocr_text, merged_poi_catalog, CatalogPoi, PoiOcrScanResult,
+    custom_pois_path, import_scunpacked_starmap_json, match_pois_from_ocr_text, merged_poi_catalog,
+    CatalogPoi, PoiOcrScanResult,
 };
 use showlocation::{compute_target_solar, decode_showlocation, LocationFix, SolarInfo};
 use std::path::PathBuf;
@@ -200,6 +201,11 @@ fn get_discovered_pois(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, St
 #[tauri::command]
 fn get_custom_pois_path() -> String {
     custom_pois_path()
+}
+
+#[tauri::command]
+fn import_scunpacked_starmap(raw_json: String) -> Result<usize, String> {
+    import_scunpacked_starmap_json(&raw_json)
 }
 
 #[tauri::command]
@@ -637,6 +643,7 @@ pub fn run() {
             get_poi_catalog,
             get_discovered_pois,
             get_custom_pois_path,
+            import_scunpacked_starmap,
             get_target_solar,
             scan_poi_from_screen
         ])

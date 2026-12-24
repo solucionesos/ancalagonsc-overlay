@@ -237,6 +237,14 @@ export async function bridgeGetCustomPoisPath(): Promise<string> {
   return '%APPDATA%\\AncalagonOverlay\\pois.json';
 }
 
+export async function bridgeImportScunpackedStarmap(rawJson: string): Promise<number> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<number>('import_scunpacked_starmap', { rawJson });
+  }
+  return 0;
+}
+
 export async function bridgeGetTargetSolar(
   bodyName: string,
   latDeg: number,

@@ -20,6 +20,7 @@ import {
 import {
   bridgeGetCustomPoisPath,
   bridgeGetTargetSolar,
+  bridgeImportScunpackedStarmap,
   bridgeScanPoiScreen,
 } from '../services/bridge';
 import {
@@ -142,6 +143,29 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   const [ocrResult, setOcrResult] = useState<PoiOcrScanResult | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [targetSolar, setTargetSolar] = useState<SolarInfo | null>(null);
+  const [syncingPois, setSyncingPois] = useState(false);
+  const [syncPoisMsg, setSyncPoisMsg] = useState<string | null>(null);
+
+  const handleSyncScunpackedPois = async () => {
+    setSyncingPois(true);
+    setSyncPoisMsg(null);
+    try {
+      const res = await fetch(
+        'https://raw.githubusercontent.com/StarCitizenWiki/scunpacked-data/master/starmap_positions.json',
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rawJson = await res.text();
+      const count = await bridgeImportScunpackedStarmap(rawJson);
+      onReloadPoiCatalog();
+      setSyncPoisMsg(`✓ ${count} POIs actualizados desde scunpacked-data`);
+    } catch (err) {
+      setSyncPoisMsg(
+        `Error sincronizando: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      setSyncingPois(false);
+    }
+  };
 
   useEffect(() => {
     void bridgeGetCustomPoisPath().then(setCustomPoisPath);
@@ -192,7 +216,11 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
           return false;
         }
         if (poiCategory !== 'all') {
-          if (poiCategory === 'gamelog' || poiCategory === 'custom') {
+          if (
+            poiCategory === 'gamelog' ||
+            poiCategory === 'custom' ||
+            poiCategory === 'scunpacked'
+          ) {
             if (p.source !== poiCategory) return false;
           } else if (p.category !== poiCategory) {
             return false;
@@ -818,12 +846,14 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
             <option value="city">Ciudades</option>
             <option value="cave">Cuevas</option>
             <option value="wreck">Naufragios</option>
+            <option value="bunker">Búnkeres</option>
+            <option value="scunpacked">scunpacked</option>
             <option value="gamelog">Game.log</option>
             <option value="custom">Custom JSON</option>
           </select>
         </div>
 
-        <div className="row-between" style={{ marginBottom: 6 }}>
+        <div className="row-between" style={{ marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
           <label className="toggle-inline" style={{ fontSize: '0.72rem' }}>
             <input
               type="checkbox"
@@ -836,16 +866,42 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               {lastFix && !lastFix.in_space ? ` (${lastFix.body_name})` : ''}
             </span>
           </label>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={onReloadPoiCatalog}
-            title={`Recargar catálogo y ${customPoisPath}`}
-          >
-            <RefreshCw size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />
-            Recargar JSON
-          </button>
+          <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            <button
+              type="button"
+              className="link-btn"
+              disabled={syncingPois}
+              onClick={() => void handleSyncScunpackedPois()}
+              title="Descarga la última biblioteca de POIs desde StarCitizenWiki/scunpacked-data"
+            >
+              <RefreshCw
+                size={10}
+                className={syncingPois ? 'spin' : ''}
+                style={{ verticalAlign: 'middle', marginRight: 3 }}
+              />
+              {syncingPois ? 'Sincronizando…' : 'Sync POIs'}
+            </button>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={onReloadPoiCatalog}
+              title={`Recargar catálogo y ${customPoisPath}`}
+            >
+              JSON
+            </button>
+          </div>
         </div>
+        {syncPoisMsg && (
+          <div
+            className="muted-sm"
+            style={{
+              marginBottom: 6,
+              color: syncPoisMsg.startsWith('✓') ? 'var(--ok)' : '#fca5a5',
+            }}
+          >
+            {syncPoisMsg}
+          </div>
+        )}
 
         <div className="results-list" style={{ maxHeight: 195, overflowY: 'auto' }}>
           {filteredCatalogPois.length === 0 ? (

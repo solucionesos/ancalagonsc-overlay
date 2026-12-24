@@ -1,11 +1,14 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use crate::showlocation::{
     compute_scar, find_body_by_name, find_body_by_radius_and_hint, load_bodies,
 };
+
+const BUNDLED_SCUNPACKED_POIS_JSON: &str = include_str!("scunpacked_pois.json");
 
 fn default_source() -> String {
     "custom".to_string()
@@ -205,7 +208,202 @@ pub fn load_custom_pois() -> Vec<CatalogPoi> {
         .collect()
 }
 
-/// Combina POIs detectados en `Game.log` (mayor prioridad) + personalizados + catálogo base.
+/// Ruta del catálogo sincronizado de `StarCitizenWiki/scunpacked-data`.
+fn scunpacked_cache_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("AncalagonOverlay")
+        .join("scunpacked_pois.json")
+}
+
+fn hydrate_pois(mut list: Vec<CatalogPoi>, source_tag: &str) -> Vec<CatalogPoi> {
+    for p in &mut list {
+        if p.scar.is_empty() {
+            p.scar = compute_scar(p.lat_deg, p.lon_deg);
+        }
+        if p.om_km.is_none() {
+            p.om_km = find_body_by_name(&p.body_name).map(|b| b.om_km);
+        }
+        if p.source.is_empty() {
+            p.source = source_tag.to_string();
+        }
+    }
+    list
+}
+
+/// Carga los POIs abiertos de `scunpacked-data` (desde caché local si se sincronizó, o del bundle incluido).
+pub fn load_scunpacked_pois() -> Vec<CatalogPoi> {
+    let cache_path = scunpacked_cache_path();
+    if let Ok(raw) = std::fs::read_to_string(&cache_path) {
+        if let Ok(parsed) = serde_json::from_str::<Vec<CatalogPoi>>(&raw) {
+            if !parsed.is_empty() {
+                return hydrate_pois(parsed, "scunpacked");
+            }
+        }
+    }
+    serde_json::from_str::<Vec<CatalogPoi>>(BUNDLED_SCUNPACKED_POIS_JSON)
+        .map(|v| hydrate_pois(v, "scunpacked"))
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Deserialize)]
+struct ScUnpackedEntity {
+    #[serde(default)]
+    uuid: String,
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    system: String,
+    #[serde(default)]
+    parent_uuid: Option<String>,
+    #[serde(default)]
+    x: f64,
+    #[serde(default)]
+    y: f64,
+    #[serde(default)]
+    z: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ScUnpackedStarmapFile {
+    #[serde(default)]
+    entities: Vec<ScUnpackedEntity>,
+}
+
+/// Convierte un `starmap_positions.json` de `StarCitizenWiki/scunpacked-data` a `CatalogPoi`
+/// y lo guarda en `%APPDATA%\AncalagonOverlay\scunpacked_pois.json`.
+pub fn import_scunpacked_starmap_json(raw_json: &str) -> Result<usize, String> {
+    let parsed: ScUnpackedStarmapFile = serde_json::from_str(raw_json)
+        .map_err(|e| format!("JSON de scunpacked-data inválido: {}", e))?;
+
+    let mut by_id: HashMap<&str, &ScUnpackedEntity> = HashMap::new();
+    for e in &parsed.entities {
+        if !e.uuid.is_empty() {
+            by_id.insert(e.uuid.as_str(), e);
+        }
+    }
+
+    let mut out: Vec<CatalogPoi> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for e in &parsed.entities {
+        let name = e.name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let allowed_type = matches!(
+            e.kind.as_str(),
+            "Outpost"
+                | "Outpost_InvalidQT"
+                | "LandingZone"
+                | "PointOfInterest"
+                | "Manmade"
+                | "Manmade_VisibleOnInteraction"
+        );
+        if !allowed_type {
+            continue;
+        }
+        let lower_name = name.to_lowercase();
+        if lower_name.contains("asteroid")
+            || lower_name.contains("mission location")
+            || lower_name.contains("jumppoint")
+            || lower_name.contains("orbital marker")
+            || lower_name.starts_with("om-")
+        {
+            continue;
+        }
+
+        let Some(parent_id) = e.parent_uuid.as_deref() else {
+            continue;
+        };
+        let Some(parent) = by_id.get(parent_id) else {
+            continue;
+        };
+        if parent.kind != "Planet" && parent.kind != "Moon" {
+            continue;
+        }
+
+        let dx = e.x - parent.x;
+        let dy = e.y - parent.y;
+        let dz = e.z - parent.z;
+        let r = (dx * dx + dy * dy + dz * dz).sqrt();
+        if !r.is_finite() || r < 10_000.0 || r > 15_000_000.0 {
+            continue;
+        }
+
+        let lat_deg = (dz / r).clamp(-1.0, 1.0).asin().to_degrees();
+        let lon_deg = dy.atan2(dx).to_degrees();
+        let body_name = parent.name.trim().to_string();
+        let key = format!("{}::{}", normalize_text(name), normalize_text(&body_name));
+        if !seen.insert(key) {
+            continue;
+        }
+
+        let category = if e.kind == "LandingZone" {
+            "city"
+        } else if lower_name.contains("cave") {
+            "cave"
+        } else if lower_name.contains("wreck")
+            || lower_name.contains("derelict")
+            || lower_name.contains("javelin")
+            || lower_name.contains("crypt")
+            || lower_name.contains("hollow")
+        {
+            "wreck"
+        } else if lower_name.contains("bunker")
+            || lower_name.contains("facility")
+            || lower_name.contains("security")
+            || lower_name.contains("depot")
+        {
+            "bunker"
+        } else if e.kind == "PointOfInterest" {
+            "settlement"
+        } else {
+            "outpost"
+        };
+
+        let body_def = find_body_by_name(&body_name);
+        let alt_m = body_def
+            .map(|b| (r - b.radius_km * 1000.0).max(0.0))
+            .unwrap_or(0.0);
+
+        let short_id = if e.uuid.len() >= 12 {
+            &e.uuid[..12]
+        } else {
+            e.uuid.as_str()
+        };
+
+        out.push(CatalogPoi {
+            id: format!("scu-{short_id}"),
+            name: name.to_string(),
+            body_name,
+            system: e.system.trim().to_uppercase(),
+            category: category.to_string(),
+            lat_deg: (lat_deg * 10_000.0).round() / 10_000.0,
+            lon_deg: (lon_deg * 10_000.0).round() / 10_000.0,
+            alt_m,
+            scar: compute_scar(lat_deg, lon_deg),
+            om_km: body_def.map(|b| b.om_km),
+            source: "scunpacked".to_string(),
+        });
+    }
+
+    if out.is_empty() {
+        return Err("No se encontraron POIs planetarios válidos en el JSON.".to_string());
+    }
+
+    let cache_path = scunpacked_cache_path();
+    if let Some(parent_dir) = cache_path.parent() {
+        let _ = std::fs::create_dir_all(parent_dir);
+    }
+    let serialized = serde_json::to_string(&out).map_err(|e| e.to_string())?;
+    std::fs::write(&cache_path, serialized).map_err(|e| e.to_string())?;
+    Ok(out.len())
+}
+
+/// Combina POIs detectados en `Game.log` (mayor prioridad) + personalizados + `scunpacked-data` + catálogo base.
 pub fn merged_poi_catalog(discovered: &[CatalogPoi]) -> Vec<CatalogPoi> {
     let mut out: Vec<CatalogPoi> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -229,7 +427,11 @@ pub fn merged_poi_catalog(discovered: &[CatalogPoi]) -> Vec<CatalogPoi> {
     for p in load_custom_pois() {
         push_unique(p);
     }
-    // 3. Catálogo comunitario base
+    // 3. Biblioteca abierta scunpacked-data (517+ POIs de Stanton/Pyro/Nyx)
+    for p in load_scunpacked_pois() {
+        push_unique(p);
+    }
+    // 4. Catálogo comunitario base (Nyx I Alpha 5.0 y especiales)
     for p in builtin_pois() {
         push_unique(p);
     }
