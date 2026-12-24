@@ -128,6 +128,8 @@ pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
 
 /// Captura el área principal del juego (excluyendo el Dock lateral derecho de 460px)
 /// y extrae el texto visible del Starmap o HUD mediante WinRT OCR.
+/// Además realiza un recorte nativo 1:1 sobre la barra inferior izquierda de coordenadas del Starmap
+/// (`SYSTEM > PLANET > LAT° LON° DIST`) para leer los grados sin pérdida por reescalado en ultrawide.
 #[cfg(target_os = "windows")]
 pub fn capture_game_viewport_ocr() -> Result<String, String> {
     let (screen_w, screen_h) = unsafe {
@@ -142,7 +144,20 @@ pub fn capture_game_viewport_ocr() -> Result<String, String> {
         screen_w.clamp(400, 3840)
     };
     let capture_h = screen_h.clamp(300, 2160);
-    run_ocr_on_rect(0, 0, capture_w, capture_h)
+    let main_text = run_ocr_on_rect(0, 0, capture_w, capture_h)?;
+
+    // Recorte 1:1 sin reescalado en la barra inferior izquierda del Starmap (coordenadas Lat/Lon)
+    let bar_x = (screen_w as f32 * 0.10) as i32;
+    let bar_y = (screen_h as f32 * 0.78) as i32;
+    let bar_w = ((screen_w as f32 * 0.42) as i32).clamp(200, 2000);
+    let bar_h = ((screen_h as f32 * 0.14) as i32).clamp(60, 400);
+    let bar_text = run_ocr_on_rect(bar_x, bar_y, bar_w, bar_h).unwrap_or_default();
+
+    if bar_text.is_empty() {
+        Ok(main_text)
+    } else {
+        Ok(format!("{}\nSTARMAP_BAR: {}", main_text, bar_text))
+    }
 }
 
 #[cfg(target_os = "windows")]

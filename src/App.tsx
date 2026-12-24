@@ -410,6 +410,13 @@ export const App: React.FC = () => {
     return () => cleanup();
   }, [handleGlobalOcrPoi, handleSyncCatalog, refreshLocationHistory, refreshPoiCatalog, refreshSessions, showCabinToast, viewMode]);
 
+  // Re-sincronizar POIs descubiertos en Game.log en cuanto se detecta el log (evita race condition al arrancar)
+  useEffect(() => {
+    if (gameLog.log_found) {
+      void refreshPoiCatalog();
+    }
+  }, [gameLog.log_found, refreshPoiCatalog]);
+
   // Registrar 30s de vuelo en SQLite automáticamente cuando hay telemetría activa (solo en ventana dock)
   useEffect(() => {
     if (viewMode === 'hud') return;

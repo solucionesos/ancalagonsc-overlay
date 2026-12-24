@@ -339,11 +339,18 @@ pub fn normalize_text(s: &str) -> String {
 /// `NYX > NYX I > 0.00° -30.39° 7.50GM`) cuando el POI seleccionado no está todavía en el catálogo.
 fn extract_starmap_coords_poi(raw_text: &str, current_body_hint: Option<&str>) -> Option<CatalogPoi> {
     static RE_DEG: OnceLock<Regex> = OnceLock::new();
-    let re = RE_DEG.get_or_init(|| {
+    static RE_STARMAP_PAIR: OnceLock<Regex> = OnceLock::new();
+    let re_deg = RE_DEG.get_or_init(|| {
         Regex::new(r"(-?\d{1,2}\.\d{1,3})\s*[°º]\s*(-?\d{1,3}\.\d{1,3})\s*[°º]")
             .expect("regex starmap coords inválida")
     });
-    let caps = re.captures(raw_text)?;
+    // Tolerante cuando WinRT OCR omite o deforma el símbolo `°` antes de `7.50GM` / `1.86MM` / `450KM`
+    let re_pair = RE_STARMAP_PAIR.get_or_init(|| {
+        Regex::new(r"(?i)(-?\d{1,2}\.\d{2})\s*[°ºo*]?\s+(-?\d{1,3}\.\d{2})\s*[°ºo*]?\s+\d+(?:\.\d+)?\s*(?:GM|MM|KM)\b")
+            .expect("regex starmap pair inválida")
+    });
+
+    let caps = re_deg.captures(raw_text).or_else(|| re_pair.captures(raw_text))?;
     let lat_deg = caps.get(1)?.as_str().parse::<f64>().ok()?;
     let lon_deg = caps.get(2)?.as_str().parse::<f64>().ok()?;
     if !lat_deg.is_finite() || !lon_deg.is_finite() || lat_deg.abs() > 90.0 || lon_deg.abs() > 180.0 {
@@ -370,17 +377,17 @@ fn extract_starmap_coords_poi(raw_text: &str, current_body_hint: Option<&str>) -
         )
     };
 
-    // Intentar leer un nombre de POI cercano a OUTPOST / SETTLEMENT / HUB / SITE en el texto OCR
+    // Intentar leer un nombre de POI visible en el panel del Starmap (ej. BALTZ'S MAIN SITE)
     static RE_POI_NAME: OnceLock<Regex> = OnceLock::new();
     let re_name = RE_POI_NAME.get_or_init(|| {
-        Regex::new(r"(?i)([A-Z0-9][A-Z0-9' -]{2,34}?\b(?:MAIN SITE|OUTPOST|HUB|STATION|DEPOT|MINE|CAVE|RIDGE|HOLD|FORD|JUNCTION|PARK|RANGE|POINT|FIELD|LANDINGS|REST|CLEARING|COVE|FARM|FARMS|YARD|CENTER))\b")
+        Regex::new(r"(?i)([A-Z0-9][A-Z0-9' -]{2,34}?(?:MAIN\s*SITE|OUTPOST|HUB|STATION|DEPOT|MINE|CAVE|RIDGE|HOLD|FORD|JUNCTION|PARK|RANGE|POINT|FIELD|LANDINGS|REST|CLEARING|COVE|FARM|FARMS|YARD|CENTER))\b")
             .expect("regex poi name inválida")
     });
     let label = re_name
         .captures(raw_text)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().trim().to_string())
-        .filter(|s| s.len() >= 4)
+        .filter(|s| s.len() >= 4 && !s.to_uppercase().contains("SEARCH LOCATIONS"))
         .unwrap_or_else(|| format!("Starmap {} ({:.2}°, {:.2}°)", body_name, lat_deg, lon_deg));
 
     Some(CatalogPoi {
