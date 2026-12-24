@@ -19,9 +19,11 @@ import {
 } from 'lucide-react';
 import {
   bridgeGetCustomPoisPath,
+  bridgeGetTargetSolar,
   bridgeScanPoiScreen,
 } from '../services/bridge';
 import {
+  computeOmApproach,
   computeOmTriangulation,
   createTargetFromFix,
   formatDistance,
@@ -36,6 +38,7 @@ import type {
   PoiOcrScanResult,
   RouteSolution,
   SavedPoi,
+  SolarInfo,
   SquadWaypointKind,
 } from '../types';
 
@@ -45,6 +48,7 @@ interface LocationPanelProps {
   savedPois: SavedPoi[];
   poiCatalog: CatalogPoi[];
   discoveredPois: CatalogPoi[];
+  ocrHotkey: string;
   onReloadPoiCatalog: () => void;
   navTarget: NavTarget | null;
   navMode: NavMode;
@@ -98,6 +102,7 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   savedPois,
   poiCatalog,
   discoveredPois,
+  ocrHotkey,
   onReloadPoiCatalog,
   navTarget,
   navMode,
@@ -136,10 +141,46 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   const [ocrScanning, setOcrScanning] = useState(false);
   const [ocrResult, setOcrResult] = useState<PoiOcrScanResult | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
+  const [targetSolar, setTargetSolar] = useState<SolarInfo | null>(null);
 
   useEffect(() => {
     void bridgeGetCustomPoisPath().then(setCustomPoisPath);
   }, []);
+
+  useEffect(() => {
+    if (!navTarget) {
+      setTargetSolar(null);
+      return;
+    }
+    let cancelled = false;
+    const loadSolar = () => {
+      void bridgeGetTargetSolar(
+        navTarget.bodyName,
+        navTarget.latDeg,
+        navTarget.lonDeg,
+        navTarget.altM,
+      ).then((info) => {
+        if (!cancelled) setTargetSolar(info);
+      });
+    };
+    loadSolar();
+    const id = window.setInterval(loadSolar, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [navTarget]);
+
+  const omApproach = useMemo(() => {
+    if (!navTarget) return null;
+    return computeOmApproach(
+      navTarget.latDeg,
+      navTarget.lonDeg,
+      navTarget.altM,
+      navTarget.bodyName,
+      navTarget.omKm,
+    );
+  }, [navTarget]);
 
   const filteredCatalogPois = useMemo(() => {
     const q = poiQuery.trim().toLowerCase();
@@ -524,6 +565,20 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
               </div>
             )}
 
+            {targetSolar && targetSolar.known && (
+              <div className="location-sun-row" style={{ marginTop: 6, fontSize: '0.73rem' }}>
+                {targetSolar.is_day ? (
+                  <Sun size={13} style={{ color: 'var(--gold)', flexShrink: 0 }} />
+                ) : (
+                  <Moon size={13} style={{ color: '#93c5fd', flexShrink: 0 }} />
+                )}
+                <span>Destino: {targetSolar.summary}</span>
+                <span className="muted-sm tabular-nums" style={{ marginLeft: 'auto' }}>
+                  Elev. {targetSolar.elev_deg.toFixed(1)}°
+                </span>
+              </div>
+            )}
+
             {(staleQt || driftM > 500) && (
               <div
                 style={{
@@ -584,9 +639,25 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
           </button>
         </div>
 
-        {/* Triangulación OM-1..OM-6 */}
+        {/* Triangulación OM-1..OM-6 + Asistente de Aproximación */}
         {omDistances.length > 0 && (
           <div style={{ marginTop: 8 }}>
+            {omApproach && (
+              <div
+                style={{
+                  padding: '0.32rem 0.48rem',
+                  marginBottom: 6,
+                  borderRadius: 4,
+                  background: 'rgba(212, 175, 55, 0.12)',
+                  border: '1px solid rgba(212, 175, 55, 0.35)',
+                  fontSize: '0.72rem',
+                  color: 'var(--gold)',
+                  fontWeight: 600,
+                }}
+              >
+                {omApproach.summary}
+              </div>
+            )}
             <div className="muted-sm" style={{ marginBottom: 4 }}>
               Triangulación OM ({navTarget ? `hacia ${navTarget.label}` : lastFix?.body_name}):
             </div>
@@ -616,10 +687,10 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
             className="btn-gold-sm"
             disabled={ocrScanning}
             onClick={() => void handleScanPoiOcr()}
-            title="Lee el nombre del POI visible en el Starmap o HUD con OCR nativo de Windows"
+            title={`Lee el nombre del POI visible en el Starmap o HUD con OCR nativo (${ocrHotkey})`}
           >
             <ScanText size={12} />
-            {ocrScanning ? 'Escaneando…' : 'Leer Starmap (OCR)'}
+            {ocrScanning ? 'Escaneando…' : `OCR Starmap (${ocrHotkey})`}
           </button>
         </div>
 

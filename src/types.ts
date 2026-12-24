@@ -38,6 +38,7 @@ export interface OverlayConfig {
   auto_start_channel: ScLaunchChannel;
   hotkey_toggle_overlay: string;
   hotkey_ghost_mode: string;
+  hotkey_ocr_poi: string;
 }
 
 export type GpwsWarning = 'none' | 'too_low' | 'sink_rate' | 'pull_up';
@@ -345,6 +346,14 @@ export interface RouteSolution {
 export interface OmDistance {
   id: string;
   distanceKm: number;
+}
+
+export interface OmApproachGuide {
+  nearestOm: string;
+  distanceFromOmKm: number;
+  headingFromOmDeg: number;
+  descentStartKm: number;
+  summary: string;
 }
 
 export interface NavHudState {

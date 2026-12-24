@@ -9,6 +9,7 @@ import type {
   RoiRect,
   RsScanResult,
   SessionRecord,
+  SolarInfo,
   TelemetrySnapshot,
 } from '../types';
 
@@ -42,6 +43,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   auto_start_channel: 'live',
   hotkey_toggle_overlay: 'Alt+1',
   hotkey_ghost_mode: 'Alt+0',
+  hotkey_ocr_poi: 'Alt+F',
 };
 
 export function isTauriRuntime(): boolean {
@@ -235,6 +237,33 @@ export async function bridgeGetCustomPoisPath(): Promise<string> {
   return '%APPDATA%\\AncalagonOverlay\\pois.json';
 }
 
+export async function bridgeGetTargetSolar(
+  bodyName: string,
+  latDeg: number,
+  lonDeg: number,
+  altM = 0,
+): Promise<SolarInfo> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<SolarInfo>('get_target_solar', {
+      bodyName,
+      latDeg,
+      lonDeg,
+      altM,
+    });
+  }
+  return {
+    known: false,
+    is_day: true,
+    polar: null,
+    elev_deg: 0,
+    sunrise_in_s: null,
+    sunset_in_s: null,
+    day_length_s: null,
+    summary: 'Ciclo solar no disponible',
+  };
+}
+
 export async function bridgeScanPoiScreen(
   extraPois: CatalogPoi[],
   currentBodyHint?: string | null,
@@ -260,6 +289,7 @@ export async function subscribeTauriEvents(handlers: {
   onNavHudState?: (state: NavHudState) => void;
   onLocationFix?: (fix: LocationFix) => void;
   onPoiDiscovered?: (poi: CatalogPoi) => void;
+  onTriggerOcrPoi?: () => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -276,6 +306,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<NavHudState>('nav:hud_state', (e) => handlers.onNavHudState?.(e.payload)),
     listen<LocationFix>('location:fix', (e) => handlers.onLocationFix?.(e.payload)),
     listen<CatalogPoi>('poi:discovered', (e) => handlers.onPoiDiscovered?.(e.payload)),
+    listen<boolean>('overlay:trigger_ocr_poi', () => handlers.onTriggerOcrPoi?.()),
   ]);
   return () => {
     for (const u of unsubs) u();

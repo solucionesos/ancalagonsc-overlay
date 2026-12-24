@@ -164,6 +164,31 @@
       "Coordinates locked.",
       "Location fix recorded.",
       "Planetary coordinates acquired."
+    ],
+    "nav_5km": [
+      "Five kilometers to destination.",
+      "Approaching target. Five kilometers.",
+      "Five clicks to waypoint."
+    ],
+    "nav_1km": [
+      "One kilometer to destination. Prepare approach.",
+      "Final approach. One kilometer.",
+      "One click remaining. Reduce speed."
+    ],
+    "nav_llegada": [
+      "Destination reached.",
+      "Waypoint arrival confirmed.",
+      "On target."
+    ],
+    "nav_recalibrar": [
+      "Position stale. Recalibrate coordinates.",
+      "Navigation drift detected. Update location.",
+      "Quantum jump detected. Recalibrate fix."
+    ],
+    "nav_desvio": [
+      "Off course. Correct heading.",
+      "Heading deviation detected.",
+      "Adjust bearing to target."
     ]
   }
 }

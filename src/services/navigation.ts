@@ -1,4 +1,11 @@
-import type { LocationFix, NavMode, NavTarget, OmDistance, RouteSolution } from '../types';
+import type {
+  LocationFix,
+  NavMode,
+  NavTarget,
+  OmApproachGuide,
+  OmDistance,
+  RouteSolution,
+} from '../types';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -184,6 +191,58 @@ export function computeOmTriangulation(
       distanceKm: Math.hypot(px - om.x, py - om.y, pz - om.z),
     }))
     .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+/**
+ * Calcula una guía táctica de aproximación desde el OM más cercano al destino:
+ * OM recomendado, rumbo de salida desde ese OM y distancia sugerida de inicio de descenso.
+ */
+export function computeOmApproach(
+  latDeg: number,
+  lonDeg: number,
+  altM: number,
+  bodyName: string,
+  omKmHint?: number | null,
+): OmApproachGuide {
+  const { radiusKm } = getBodySpecs(bodyName, omKmHint);
+  const oms = computeOmTriangulation(latDeg, lonDeg, altM, bodyName, omKmHint);
+  const best = oms[0] || { id: 'OM-1', distanceKm: 0 };
+
+  let headingFromOmDeg = 0;
+  if (best.id === 'OM-1') {
+    headingFromOmDeg = 180;
+  } else if (best.id === 'OM-2') {
+    headingFromOmDeg = 0;
+  } else {
+    const subOm: Record<string, { lat: number; lon: number }> = {
+      'OM-3': { lat: 0, lon: 0 },
+      'OM-4': { lat: 0, lon: 180 },
+      'OM-5': { lat: 0, lon: 90 },
+      'OM-6': { lat: 0, lon: -90 },
+    };
+    const origin = subOm[best.id] || { lat: 0, lon: 0 };
+    const sol = solvePlanetaryRoute(
+      origin.lat,
+      origin.lon,
+      latDeg,
+      lonDeg,
+      radiusKm,
+      'great_circle',
+      0,
+    );
+    headingFromOmDeg = Math.round(sol.bearingDeg);
+  }
+
+  const descentStartKm = radiusKm >= 600 ? 45 : 25;
+  const hdgStr = String(Math.round(headingFromOmDeg) % 360).padStart(3, '0');
+  const distStr = best.distanceKm.toFixed(0);
+  return {
+    nearestOm: best.id,
+    distanceFromOmKm: best.distanceKm,
+    headingFromOmDeg,
+    descentStartKm,
+    summary: `Salta a ${best.id} (${distStr} km) · Rumbo ${hdgStr}° · Descenso a ${descentStartKm} km`,
+  };
 }
 
 export function createTargetFromFix(fix: LocationFix, label?: string): NavTarget {

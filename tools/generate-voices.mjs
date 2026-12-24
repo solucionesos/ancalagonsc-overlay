@@ -24,10 +24,12 @@ function resolveFfmpegPath() {
   }
 }
 
-function applyEvaFx(ffmpegBin, filePath) {
+function applyEvaFx(ffmpegBin, filePath, mode) {
   const tmpOut = `${filePath}.eva.mp3`;
+  const tempoPart = mode === 'v2_fast60' ? 'atempo=1.60,' : '';
   // Filtro V2 NOD EVA (Westwood): tono frío -5%, paso banda táctico 320-4000Hz, flanger metálico + compresión plana
   const filter =
+    tempoPart +
     'asetrate=44100*0.95,aresample=44100,' +
     'highpass=f=320,lowpass=f=4000,' +
     'equalizer=f=2400:t=q:w=1.2:g=5.5,' +
@@ -44,15 +46,18 @@ function applyEvaFx(ffmpegBin, filePath) {
 }
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
-const SCRIPT_PATH = path.join(ROOT, 'tools', 'voices-script.json');
+const args = process.argv.slice(2);
+const scriptArg = args.find((a) => a.startsWith('--script='))?.split('=')[1];
+const SCRIPT_PATH = scriptArg ? path.resolve(ROOT, scriptArg) : path.join(ROOT, 'tools', 'voices-script.json');
 const OUT_ROOT = path.join(ROOT, 'src-tauri', 'resources', 'voices');
 const CACHE_PATH = path.join(OUT_ROOT, '.voices-cache.json');
 
 const API_KEY = process.env.ELEVENLABS_API_KEY || '';
-const args = process.argv.slice(2);
 const listCatalogOnly = args.includes('--list-catalog');
 const packArg = args.find((a) => a.startsWith('--pack='))?.split('=')[1];
 const voiceIdOverride = args.find((a) => a.startsWith('--voice-id='))?.split('=')[1];
+const onlyArg = args.find((a) => a.startsWith('--only='))?.split('=')[1];
+const onlyEvents = onlyArg ? new Set(onlyArg.split(',').map((s) => s.trim()).filter(Boolean)) : null;
 
 async function elevenFetch(endpoint, init = {}) {
   const res = await fetch(`https://api.elevenlabs.io/v1${endpoint}`, {
@@ -151,6 +156,10 @@ async function main() {
     console.log(`\n[Pack: ${pack} — ${profileCfg.title}] usando voice_id=${voiceId}`);
 
     for (const [eventId, lines] of Object.entries(manifest.events)) {
+      if (onlyEvents && !onlyEvents.has(eventId)) {
+        skipped += lines.length;
+        continue;
+      }
       const eventDir = path.join(OUT_ROOT, pack, eventId);
       fs.mkdirSync(eventDir, { recursive: true });
 
@@ -191,7 +200,7 @@ async function main() {
         const buf = Buffer.from(await audioRes.arrayBuffer());
         fs.writeFileSync(filePath, buf);
         if (profileCfg.eva_fx && ffmpegBin) {
-          applyEvaFx(ffmpegBin, filePath);
+          applyEvaFx(ffmpegBin, filePath, profileCfg.eva_fx);
         }
         cache[relKey] = hash;
         generated += 1;

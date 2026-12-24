@@ -17,7 +17,7 @@ use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanR
 use poi::{
     custom_pois_path, match_pois_from_ocr_text, merged_poi_catalog, CatalogPoi, PoiOcrScanResult,
 };
-use showlocation::{decode_showlocation, LocationFix};
+use showlocation::{compute_target_solar, decode_showlocation, LocationFix, SolarInfo};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -200,6 +200,11 @@ fn get_discovered_pois(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, St
 #[tauri::command]
 fn get_custom_pois_path() -> String {
     custom_pois_path()
+}
+
+#[tauri::command]
+fn get_target_solar(body_name: String, lat_deg: f64, lon_deg: f64, alt_m: f64) -> SolarInfo {
+    compute_target_solar(&body_name, lat_deg, lon_deg, alt_m)
 }
 
 #[tauri::command]
@@ -408,24 +413,27 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
 
         let default_toggle = parse_hotkey("Alt+1").unwrap();
         let default_ghost = parse_hotkey("Alt+0").unwrap();
+        let default_ocr_poi = parse_hotkey("Alt+F").unwrap();
 
         let mut prev_toggle = false;
         let mut prev_ghost = false;
+        let mut prev_ocr_poi = false;
         let mut prev_alt2 = false;
         let mut prev_alt3 = false;
         let mut prev_altm = false;
 
         loop {
-            let (hk_toggle, hk_ghost) = {
+            let (hk_toggle, hk_ghost, hk_ocr_poi) = {
                 config
                     .lock()
                     .map(|c| {
                         (
                             parse_hotkey(&c.hotkey_toggle_overlay).unwrap_or(default_toggle),
                             parse_hotkey(&c.hotkey_ghost_mode).unwrap_or(default_ghost),
+                            parse_hotkey(&c.hotkey_ocr_poi).unwrap_or(default_ocr_poi),
                         )
                     })
-                    .unwrap_or((default_toggle, default_ghost))
+                    .unwrap_or((default_toggle, default_ghost, default_ocr_poi))
             };
 
             unsafe {
@@ -438,6 +446,7 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
 
                 let toggle_now = is_hotkey_pressed(hk_toggle, alt, ctrl, shift);
                 let ghost_now = is_hotkey_pressed(hk_ghost, alt, ctrl, shift);
+                let ocr_poi_now = is_hotkey_pressed(hk_ocr_poi, alt, ctrl, shift);
                 let alt2 = alt && !ctrl && !shift && (GetAsyncKeyState(VK_2) as u16 & 0x8000) != 0;
                 let alt3 = alt && !ctrl && !shift && (GetAsyncKeyState(VK_3) as u16 & 0x8000) != 0;
                 let altm = alt && !ctrl && !shift && (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
@@ -451,6 +460,10 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
                 if ghost_now && !prev_ghost {
                     let st = app.state::<AppState>();
                     let _ = apply_dock_visibility(&app, &st, false);
+                }
+
+                if ocr_poi_now && !prev_ocr_poi {
+                    let _ = app.emit("overlay:trigger_ocr_poi", true);
                 }
 
                 if alt2 && !prev_alt2 {
@@ -483,6 +496,7 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
 
                 prev_toggle = toggle_now;
                 prev_ghost = ghost_now;
+                prev_ocr_poi = ocr_poi_now;
                 prev_alt2 = alt2;
                 prev_alt3 = alt3;
                 prev_altm = altm;
@@ -623,6 +637,7 @@ pub fn run() {
             get_poi_catalog,
             get_discovered_pois,
             get_custom_pois_path,
+            get_target_solar,
             scan_poi_from_screen
         ])
         .run(tauri::generate_context!())

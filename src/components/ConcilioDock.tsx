@@ -155,7 +155,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   const [tab, setTab] = useState<DockTab>('codice');
   const [campoSubTab, setCampoSubTab] = useState<'mineria' | 'comercio' | 'ubicacion'>('mineria');
   const [recordingKey, setRecordingKey] = useState<
-    null | 'hotkey_toggle_overlay' | 'hotkey_ghost_mode'
+    null | 'hotkey_toggle_overlay' | 'hotkey_ghost_mode' | 'hotkey_ocr_poi'
   >(null);
 
   useEffect(() => {
@@ -354,6 +354,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 savedPois={savedPois}
                 poiCatalog={poiCatalog}
                 discoveredPois={discoveredPois}
+                ocrHotkey={config.hotkey_ocr_poi || 'Alt+F'}
                 onReloadPoiCatalog={onReloadPoiCatalog}
                 navTarget={navTarget}
                 navMode={navMode}
@@ -651,6 +652,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                       ...config,
                       hotkey_toggle_overlay: 'Alt+1',
                       hotkey_ghost_mode: 'Alt+0',
+                      hotkey_ocr_poi: 'Alt+F',
                     })
                   }
                 >
@@ -697,6 +699,25 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                     {recordingKey === 'hotkey_ghost_mode'
                       ? 'Pulsa combinación… (Esc)'
                       : config.hotkey_ghost_mode || 'Alt+0'}
+                  </button>
+                </div>
+                <div className="roi-field" style={{ gridColumn: 'span 2' }}>
+                  <span>Leer Destino Starmap / HUD (OCR)</span>
+                  <button
+                    type="button"
+                    className={`mini-btn ${
+                      recordingKey === 'hotkey_ocr_poi' ? 'active-gold' : ''
+                    }`}
+                    style={{ padding: '0.38rem 0.5rem', fontSize: '0.78rem' }}
+                    onClick={() =>
+                      setRecordingKey(
+                        recordingKey === 'hotkey_ocr_poi' ? null : 'hotkey_ocr_poi',
+                      )
+                    }
+                  >
+                    {recordingKey === 'hotkey_ocr_poi'
+                      ? 'Pulsa combinación… (Esc)'
+                      : config.hotkey_ocr_poi || 'Alt+F'}
                   </button>
                 </div>
               </div>

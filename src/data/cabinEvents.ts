@@ -36,4 +36,9 @@ export const CABIN_EVENTS: readonly CabinEventMeta[] = [
   { id: 'gpws_sink_rate', label: 'GPWS: Tasa de descenso', sample: 'Warning: sink rate.', sampleEs: 'Alerta: tasa de descenso.' },
   { id: 'gpws_too_low', label: 'GPWS: Altitud baja', sample: 'Caution: terrain too low.', sampleEs: 'Precaución: terreno muy bajo.' },
   { id: 'ubicacion_registrada', label: 'Coordenadas /showlocation', sample: 'Coordinates locked.', sampleEs: 'Coordenadas fijadas.' },
+  { id: 'nav_5km', label: 'Nav: 5 km al destino', sample: 'Five kilometers to destination.', sampleEs: 'Cinco kilómetros al destino.' },
+  { id: 'nav_1km', label: 'Nav: 1 km al destino', sample: 'One kilometer to destination. Prepare approach.', sampleEs: 'Un kilómetro al destino. Preparar aproximación.' },
+  { id: 'nav_llegada', label: 'Nav: Destino alcanzado', sample: 'Destination reached.', sampleEs: 'Destino alcanzado.' },
+  { id: 'nav_recalibrar', label: 'Nav: Recalibrar posición', sample: 'Position stale. Recalibrate coordinates.', sampleEs: 'Posición desactualizada. Recalibrar coordenadas.' },
+  { id: 'nav_desvio', label: 'Nav: Fuera de curso', sample: 'Off course. Correct heading.', sampleEs: 'Fuera de curso. Corregir rumbo.' },
 ];

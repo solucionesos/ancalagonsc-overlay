@@ -383,6 +383,28 @@ fn compute_solar(b: &BodyDef, lat_deg: f64, lon_deg: f64, alt_m: f64, t_ms: f64)
     }
 }
 
+/// Calcula el ciclo solar actual en un destino planetario cualquiera (planeta/luna + lat/lon/alt).
+pub fn compute_target_solar(body_name: &str, lat_deg: f64, lon_deg: f64, alt_m: f64) -> SolarInfo {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as f64)
+        .unwrap_or(0.0);
+    if let Some(b) = find_body_by_name(body_name) {
+        compute_solar(b, lat_deg, lon_deg, alt_m, now_ms)
+    } else {
+        SolarInfo {
+            known: false,
+            is_day: true,
+            polar: None,
+            elev_deg: 0.0,
+            sunrise_in_s: None,
+            sunset_in_s: None,
+            day_length_s: None,
+            summary: "Ciclo solar no disponible".to_string(),
+        }
+    }
+}
+
 pub fn decode_showlocation(text: &str, source: &str) -> Option<LocationFix> {
     let raw = parse_raw_coordinates(text)?;
     let now_ms = SystemTime::now()

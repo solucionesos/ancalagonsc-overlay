@@ -15,6 +15,7 @@ import {
   bridgeKvSet,
   bridgeOpenExternal,
   bridgeRecordSessionTick,
+  bridgeScanPoiScreen,
   bridgeSetInteractive,
   bridgeSubmitShowLocation,
   bridgeTestVoice,
@@ -137,6 +138,26 @@ export const App: React.FC = () => {
   const [driftM, setDriftM] = useState(0);
   const drPosRef = useRef<{ latDeg: number; lonDeg: number; lastTs: number } | null>(null);
   const [routeSolution, setRouteSolution] = useState<RouteSolution | null>(null);
+  const savedPoisRef = useRef<SavedPoi[]>([]);
+  const navAlertsRef = useRef<{
+    targetKey: string;
+    lastDistM: number | null;
+    notified5km: boolean;
+    notified1km: boolean;
+    notifiedArrived: boolean;
+    lastRecalibrateTs: number;
+    offCourseSinceTs: number | null;
+    lastOffCourseTs: number;
+  }>({
+    targetKey: '',
+    lastDistM: null,
+    notified5km: false,
+    notified1km: false,
+    notifiedArrived: false,
+    lastRecalibrateTs: 0,
+    offCourseSinceTs: null,
+    lastOffCourseTs: 0,
+  });
 
   // Fase 4: Escuadra en vivo
   const [partyHud, setPartyHud] = useState<PartyHudState | null>(null);
@@ -178,6 +199,10 @@ export const App: React.FC = () => {
   }, [staleQt]);
 
   useEffect(() => {
+    savedPoisRef.current = savedPois;
+  }, [savedPois]);
+
+  useEffect(() => {
     configRef.current = config;
   }, [config]);
 
@@ -202,6 +227,60 @@ export const App: React.FC = () => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 3600);
   }, []);
+
+  const triggerNavVoice = useCallback(
+    (eventId: string, toastOverride?: string) => {
+      const cfg = configRef.current;
+      const meta = CABIN_EVENTS.find((e) => e.id === eventId);
+      const line = meta ? (cfg.voice_pack === 'eva_es' ? meta.sampleEs : meta.sample) : eventId;
+      showCabinToast(toastOverride || line);
+      if (cfg.voice_enabled && !cfg.disabled_events.includes(eventId)) {
+        void bridgeTestVoice(eventId, cfg.voice_pack, line);
+      }
+    },
+    [showCabinToast],
+  );
+
+  const handleGlobalOcrPoi = useCallback(async () => {
+    if (viewMode === 'hud') return;
+    try {
+      const extraSaved: CatalogPoi[] = savedPoisRef.current.map((sp) => ({
+        id: sp.id,
+        name: sp.label,
+        body_name: sp.bodyName,
+        system: sp.system,
+        category: 'saved',
+        lat_deg: sp.latDeg,
+        lon_deg: sp.lonDeg,
+        alt_m: sp.altM,
+        scar: sp.scar,
+        om_km: sp.omKm ?? null,
+        source: 'saved',
+      }));
+      const fix = locationFixRef.current;
+      const hint = fix && !fix.in_space ? fix.body_name : null;
+      const res = await bridgeScanPoiScreen(extraSaved, hint);
+      if (res.matches.length > 0) {
+        const best = res.matches[0].poi;
+        const specs = getBodySpecs(best.body_name, best.om_km);
+        setNavTarget({
+          label: best.name,
+          bodyName: best.body_name,
+          system: best.system,
+          latDeg: best.lat_deg,
+          lonDeg: best.lon_deg,
+          altM: best.alt_m || 0,
+          scar: best.scar || 'POI',
+          omKm: best.om_km ?? specs.omKm,
+        });
+        triggerNavVoice('ubicacion_registrada', `OCR DESTINO: ${best.name} · ${best.body_name}`);
+      } else {
+        showCabinToast('OCR: sin POI reconocido en pantalla');
+      }
+    } catch {
+      showCabinToast('OCR: error al leer pantalla');
+    }
+  }, [showCabinToast, triggerNavVoice, viewMode]);
 
   const handleSyncCatalog = useCallback(async (baseUrl: string, force = false) => {
     setSyncingCatalog(true);
@@ -296,6 +375,9 @@ export const App: React.FC = () => {
       onPoiDiscovered: () => {
         void refreshPoiCatalog();
       },
+      onTriggerOcrPoi: () => {
+        void handleGlobalOcrPoi();
+      },
       onSwitchTab: (tab) => {
         if (
           tab === 'codice' ||
@@ -326,7 +408,7 @@ export const App: React.FC = () => {
     });
 
     return () => cleanup();
-  }, [handleSyncCatalog, refreshLocationHistory, refreshPoiCatalog, refreshSessions, showCabinToast, viewMode]);
+  }, [handleGlobalOcrPoi, handleSyncCatalog, refreshLocationHistory, refreshPoiCatalog, refreshSessions, showCabinToast, viewMode]);
 
   // Registrar 30s de vuelo en SQLite automáticamente cuando hay telemetría activa (solo en ventana dock)
   useEffect(() => {
@@ -645,9 +727,16 @@ export const App: React.FC = () => {
     if (telemetry.in_quantum || telemetry.speed > 1_600) {
       if (locationFix && !staleQt) {
         setStaleQt(true);
+        if (navTarget && viewMode !== 'hud') {
+          const now = Date.now();
+          if (now - navAlertsRef.current.lastRecalibrateTs > 30_000) {
+            navAlertsRef.current.lastRecalibrateTs = now;
+            triggerNavVoice('nav_recalibrar', 'Salto Quantum: ejecuta /showlocation para recalibrar');
+          }
+        }
       }
     }
-  }, [telemetry.in_quantum, telemetry.speed, locationFix, staleQt]);
+  }, [telemetry.in_quantum, telemetry.speed, locationFix, staleQt, navTarget, triggerNavVoice, viewMode]);
 
   // Sprint 2: Dead Reckoning + cálculo de ruta en vivo + sincronización a GhostHud
   useEffect(() => {
@@ -725,6 +814,57 @@ export const App: React.FC = () => {
           tel.connected ? tel.speed : 0,
         );
         setRouteSolution(sol);
+
+        // Alertas de voz EVA de navegación (5 km, 1 km, llegada, deriva alta, desvío de rumbo)
+        const targetKey = `${navTarget.bodyName}:${navTarget.latDeg.toFixed(4)}:${navTarget.lonDeg.toFixed(4)}`;
+        const st = navAlertsRef.current;
+        if (st.targetKey !== targetKey) {
+          st.targetKey = targetKey;
+          st.lastDistM = sol.distanceM;
+          st.notified5km = sol.distanceM <= 5000;
+          st.notified1km = sol.distanceM <= 1000;
+          st.notifiedArrived = sol.arrived;
+          st.offCourseSinceTs = null;
+        } else {
+          const now = Date.now();
+          const prevDist = st.lastDistM ?? sol.distanceM;
+          if (!st.notifiedArrived && sol.arrived) {
+            st.notifiedArrived = true;
+            triggerNavVoice('nav_llegada', `Destino alcanzado: ${navTarget.label}`);
+          } else if (!st.notified1km && prevDist > 1000 && sol.distanceM <= 1000 && sol.distanceM > 500) {
+            st.notified1km = true;
+            triggerNavVoice('nav_1km', `1 km hacia ${navTarget.label}`);
+          } else if (!st.notified5km && prevDist > 5000 && sol.distanceM <= 5000 && sol.distanceM > 1200) {
+            st.notified5km = true;
+            triggerNavVoice('nav_5km', `5 km hacia ${navTarget.label}`);
+          }
+          st.lastDistM = sol.distanceM;
+
+          if (!staleQt && nextDrift >= 1500 && now - st.lastRecalibrateTs > 60_000) {
+            st.lastRecalibrateTs = now;
+            triggerNavVoice('nav_recalibrar', `Deriva ${Math.round(nextDrift)}m: recalibra con /showlocation`);
+          }
+
+          if (!staleQt && tel.connected && tel.speed > 15 && sol.distanceM > 1500) {
+            const rawDiff = Math.abs(((tel.heading - sol.bearingDeg + 540) % 360) - 180);
+            if (rawDiff > 28) {
+              if (st.offCourseSinceTs == null) st.offCourseSinceTs = now;
+              if (now - st.offCourseSinceTs >= 10_000 && now - st.lastOffCourseTs > 35_000) {
+                st.lastOffCourseTs = now;
+                st.offCourseSinceTs = now;
+                triggerNavVoice(
+                  'nav_desvio',
+                  `Fuera de curso (${Math.round(rawDiff)}°): corrige a ${Math.round(sol.bearingDeg)}°`,
+                );
+              }
+            } else {
+              st.offCourseSinceTs = null;
+            }
+          } else {
+            st.offCourseSinceTs = null;
+          }
+        }
+
         const hudPayload: NavHudState = {
           active: true,
           target_label: navTarget.label,
@@ -746,7 +886,7 @@ export const App: React.FC = () => {
     tick();
     const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
-  }, [navTarget, navMode, locationFix, staleQt, driftM, viewMode]);
+  }, [navTarget, navMode, locationFix, staleQt, driftM, triggerNavVoice, viewMode]);
 
   return (
     <div className={`overlay-root view-${viewMode}`}>

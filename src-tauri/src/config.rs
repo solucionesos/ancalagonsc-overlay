@@ -38,6 +38,8 @@ pub struct OverlayConfig {
     pub hotkey_toggle_overlay: String,
     #[serde(default = "default_hotkey_ghost")]
     pub hotkey_ghost_mode: String,
+    #[serde(default = "default_hotkey_ocr_poi")]
+    pub hotkey_ocr_poi: String,
 }
 
 fn default_auto_start_channel() -> String {
@@ -50,6 +52,10 @@ fn default_hotkey_toggle() -> String {
 
 fn default_hotkey_ghost() -> String {
     "Alt+0".to_string()
+}
+
+fn default_hotkey_ocr_poi() -> String {
+    "Alt+F".to_string()
 }
 
 impl Default for OverlayConfig {
@@ -77,6 +83,7 @@ impl Default for OverlayConfig {
             auto_start_channel: "live".to_string(),
             hotkey_toggle_overlay: "Alt+1".to_string(),
             hotkey_ghost_mode: "Alt+0".to_string(),
+            hotkey_ocr_poi: "Alt+F".to_string(),
         }
     }
 }

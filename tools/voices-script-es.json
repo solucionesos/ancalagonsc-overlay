@@ -164,6 +164,31 @@
       "Coordenadas fijadas.",
       "Posición registrada.",
       "Coordenadas planetarias adquiridas."
+    ],
+    "nav_5km": [
+      "Cinco kilómetros al destino.",
+      "Aproximación a objetivo. Cinco kilómetros.",
+      "Cinco kilómetros restantes."
+    ],
+    "nav_1km": [
+      "Un kilómetro al destino. Preparar aproximación.",
+      "Aproximación final. Un kilómetro.",
+      "Un kilómetro restante. Reducir velocidad."
+    ],
+    "nav_llegada": [
+      "Destino alcanzado.",
+      "Llegada al punto confirmada.",
+      "Sobre el objetivo."
+    ],
+    "nav_recalibrar": [
+      "Posición desactualizada. Recalibrar coordenadas.",
+      "Deriva de navegación. Actualizar ubicación.",
+      "Salto cuántico detectado. Recalibrar posición."
+    ],
+    "nav_desvio": [
+      "Fuera de curso. Corregir rumbo.",
+      "Desviación de rumbo detectada.",
+      "Ajustar rumbo al objetivo."
     ]
   }
 }
