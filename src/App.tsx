@@ -671,7 +671,13 @@ export const App: React.FC = () => {
         const dt = Math.min(2.0, Math.max(0, (now - drPosRef.current.lastTs) / 1000));
         drPosRef.current.lastTs = now;
 
-        if (!staleQt && tel.connected && !tel.is_landed && tel.speed > 2 && tel.speed <= 1_600) {
+        const isGroundVehicle =
+          tel.vehicle_type === 'ground' || tel.vehicle_type === 'gravlev';
+        const moving = isGroundVehicle
+          ? tel.speed > 0.5 && tel.speed <= 250
+          : !tel.is_landed && tel.speed > 2 && tel.speed <= 1_600;
+
+        if (!staleQt && tel.connected && moving) {
           const stepM = tel.speed * dt;
           const next = stepDeadReckoning(
             drPosRef.current.latDeg,
@@ -682,7 +688,7 @@ export const App: React.FC = () => {
           );
           drPosRef.current.latDeg = next.latDeg;
           drPosRef.current.lonDeg = next.lonDeg;
-          nextDrift = driftM + stepM * 0.06;
+          nextDrift = driftM + stepM * (isGroundVehicle ? 0.03 : 0.06);
           setDriftM(nextDrift);
         }
         curLat = drPosRef.current.latDeg;

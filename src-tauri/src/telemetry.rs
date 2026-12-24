@@ -21,6 +21,7 @@ pub struct TelemetrySnapshot {
     pub connected: bool,
     pub ship_name: String,
     pub manufacturer: String,
+    pub vehicle_type: String, // "spaceship" | "ground" | "gravlev" | "boat" | "unknown"
     pub speed: f32,
     pub altitude: f32,
     pub radar_altitude: Option<f32>,
@@ -171,6 +172,14 @@ pub fn start_telemetry_worker(
                                             if let Some(vs) = vehicle.state {
                                                 snap.ship_name = vs.name;
                                                 snap.manufacturer = vs.manufacturer;
+                                                snap.vehicle_type = match vs.r#type {
+                                                    1 => "spaceship",
+                                                    2 => "ground",
+                                                    3 => "gravlev",
+                                                    4 => "boat",
+                                                    _ => "unknown",
+                                                }
+                                                .to_string();
                                                 snap.lights_on = vs.lights_enabled;
 
                                                 if let Some(ann) = vs.annunciators {
@@ -300,7 +309,12 @@ fn fire_event(
 }
 
 fn compute_gpws_level(snap: &TelemetrySnapshot) -> u8 {
-    if !snap.connected || !snap.pilot_seated || snap.is_landed {
+    if !snap.connected
+        || !snap.pilot_seated
+        || snap.is_landed
+        || snap.vehicle_type == "ground"
+        || snap.vehicle_type == "gravlev"
+    {
         return 0;
     }
     let Some(radar_alt) = snap.radar_altitude else {

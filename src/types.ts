@@ -46,6 +46,7 @@ export interface TelemetrySnapshot {
   connected: boolean;
   ship_name: string;
   manufacturer: string;
+  vehicle_type?: 'spaceship' | 'ground' | 'gravlev' | 'boat' | 'unknown';
   speed: number;
   altitude: number;
   radar_altitude: number | null;

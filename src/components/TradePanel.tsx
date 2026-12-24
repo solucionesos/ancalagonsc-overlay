@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Coins, PackageCheck, RefreshCw, Search, Truck } from 'lucide-react';
+import { ArrowRight, Coins, Flame, PackageCheck, RefreshCw, Search, Trophy, Truck } from 'lucide-react';
 import type { CommodityQuote, OverlayConfig, TradeRoute } from '../types';
 
 const SHIP_SCU_PRESETS = [
@@ -9,7 +9,125 @@ const SHIP_SCU_PRESETS = [
   { label: '696 SCU', scu: 696 },
 ];
 
-const QUICK_COMMODITIES = ['RMC', 'Construction Materials', 'Quantainium', 'Gold', 'Beryl'];
+const QUICK_SELL_COMMODITIES = [
+  'Quantainium',
+  'Savrilium',
+  'Bexalite',
+  'Gold',
+  'Laranite',
+  'RMC',
+  'Construction Materials',
+  'Agricium',
+];
+
+interface RefineryStation {
+  name: string;
+  system: 'Stanton' | 'Pyro' | 'Nyx';
+  bonuses: Record<string, number>; // mineral -> % bonus rendimiento (+ positivo, - negativo)
+}
+
+const REFINERY_STATIONS: RefineryStation[] = [
+  {
+    name: 'ARC-L1 Wide Forest Station',
+    system: 'Stanton',
+    bonuses: { Quantainium: 3, Bexalite: 1, Laranite: 2, Agricium: -1, Titanium: 3, Copper: 1, Tungsten: 1 },
+  },
+  {
+    name: 'ARC-L2 Lively Pathway Station',
+    system: 'Stanton',
+    bonuses: { Quantainium: 3, Gold: 1, Laranite: 1, Hephaestanite: 2, Borase: 1, Titanium: 1 },
+  },
+  {
+    name: 'ARC-L4 Faint Glen Station',
+    system: 'Stanton',
+    bonuses: { Taranite: 3, Gold: 2, Beryl: 2, Bexalite: 1, Tungsten: 2, Corundum: 1 },
+  },
+  {
+    name: 'CRU-L1 Ambitious Dream Station',
+    system: 'Stanton',
+    bonuses: { Agricium: 7, Bexalite: 1, Beryl: 4, Borase: 2, Laranite: 1, Quartz: 2, Copper: 2 },
+  },
+  {
+    name: 'HUR-L1 Green Glade Station',
+    system: 'Stanton',
+    bonuses: { Quantainium: 2, Bexalite: 1, Taranite: 2, Gold: 1, Borase: 3, Corundum: 3, Iron: 2 },
+  },
+  {
+    name: 'HUR-L2 Faithful Dream Station',
+    system: 'Stanton',
+    bonuses: { Quantainium: 2, Taranite: 2, Gold: 2, Hephaestanite: 3, Tungsten: 2, Titanium: 1 },
+  },
+  {
+    name: 'MIC-L1 Shallow Frontier Station',
+    system: 'Stanton',
+    bonuses: { Gold: 4, Laranite: 4, Agricium: 2, Bexalite: 2, Titanium: 2, Quartz: 3, Aluminium: 2 },
+  },
+  {
+    name: 'MIC-L2 Long Forest Station',
+    system: 'Stanton',
+    bonuses: { Quantainium: 1, Bexalite: 3, Taranite: 2, Borase: 2, Beryl: 3, Iron: 3 },
+  },
+  {
+    name: 'MIC-L5 Modern Icarus Station',
+    system: 'Stanton',
+    bonuses: { Gold: 3, Hephaestanite: 4, Agricium: 3, Copper: 3, Aluminium: 3, Tungsten: 1 },
+  },
+  {
+    name: 'Checkmate Station',
+    system: 'Pyro',
+    bonuses: { Savrilium: 4, Lindinium: 3, Torite: 3, Quantainium: 2, Gold: 2, Bexalite: 2, Stileron: 3 },
+  },
+  {
+    name: 'Orbituary Station',
+    system: 'Pyro',
+    bonuses: { Savrilium: 3, Riccite: 4, Stileron: 4, Bexalite: 2, Taranite: 3, Laranite: 2 },
+  },
+  {
+    name: 'Ruin Station',
+    system: 'Pyro',
+    bonuses: { Lindinium: 4, Torite: 4, Savrilium: 2, Quantainium: 2, Gold: 3, Borase: 2 },
+  },
+  {
+    name: 'Stanton Gateway (Pyro)',
+    system: 'Pyro',
+    bonuses: { Quantainium: 3, Bexalite: 2, Gold: 2, Agricium: 2, Titanium: 2 },
+  },
+  {
+    name: 'Levski — Borehole Refinery',
+    system: 'Nyx',
+    bonuses: { Savrilium: 5, Lindinium: 4, Torite: 4, Bexalite: 3, Gold: 2, Borase: 3, Tungsten: 2 },
+  },
+];
+
+const REFINERY_MINERALS = [
+  'Quantainium',
+  'Savrilium',
+  'Bexalite',
+  'Taranite',
+  'Gold',
+  'Laranite',
+  'Lindinium',
+  'Torite',
+  'Borase',
+  'Beryl',
+  'Agricium',
+  'Hephaestanite',
+  'Stileron',
+  'Riccite',
+  'Titanium',
+  'Tungsten',
+  'Copper',
+  'Iron',
+  'Quartz',
+  'Corundum',
+  'Aluminium',
+];
+
+const REFINERY_METHODS = [
+  { name: 'Dinyx Solventation', yieldLabel: 'Máximo (95%)', speed: 'Lento', cost: 'Bajo' },
+  { name: 'Ferron Exchange', yieldLabel: 'Muy Alto (92%)', speed: 'Medio', cost: 'Medio' },
+  { name: 'Cormack Method', yieldLabel: 'Medio (80%)', speed: 'Muy Rápido', cost: 'Bajo' },
+];
 
 interface TradePanelProps {
   config: OverlayConfig;
@@ -20,7 +138,7 @@ function isAutoLoadTerminal(q: CommodityQuote): boolean {
 }
 
 export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
-  const [mode, setMode] = useState<'routes' | 'prices'>('routes');
+  const [mode, setMode] = useState<'routes' | 'best_sell' | 'refinery'>('routes');
   const [quotes, setQuotes] = useState<CommodityQuote[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,8 +149,13 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
   const [onlyAutoLoad, setOnlyAutoLoad] = useState<boolean>(false);
   const [sameSystemOnly, setSameSystemOnly] = useState<boolean>(true);
 
-  // Buscador de precios / salvamento
-  const [priceQuery, setPriceQuery] = useState<string>('RMC');
+  // Buscador de Mejor Venta
+  const [sellQuery, setSellQuery] = useState<string>('Quantainium');
+  const [sellSystemFilter, setSellSystemFilter] = useState<string>('');
+
+  // Refinerías
+  const [refMineral, setRefMineral] = useState<string>('Quantainium');
+  const [refSystem, setRefSystem] = useState<'Todos' | 'Stanton' | 'Pyro' | 'Nyx'>('Todos');
 
   const fetchCommodities = useCallback(async () => {
     setLoading(true);
@@ -99,7 +222,6 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
     const routes: TradeRoute[] = [];
     for (const [commodity, { buys, sells }] of byCommodity.entries()) {
       if (buys.length === 0 || sells.length === 0) continue;
-      // Tomamos los 3 más baratos de compra y 3 mejores de venta para rapidez en overlay
       const bestBuys = [...buys].sort((a, b) => a.price_buy - b.price_buy).slice(0, 3);
       const bestSells = [...sells].sort((a, b) => b.price_sell - a.price_sell).slice(0, 3);
 
@@ -145,18 +267,31 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
     return routes.sort((a, b) => b.netProfit - a.netProfit).slice(0, 22);
   }, [quotes, scuCapacity, maxBudget, onlyAutoLoad, sameSystemOnly]);
 
-  const priceMatches = useMemo(() => {
-    const q = priceQuery.trim().toLowerCase();
+  const bestSellTerminals = useMemo(() => {
+    const q = sellQuery.trim().toLowerCase();
     if (!q) return [];
     return quotes
       .filter((item) => {
+        if (item.price_sell <= 0) return false;
+        if (sellSystemFilter && (item.star_system_name || '').toLowerCase() !== sellSystemFilter.toLowerCase()) {
+          return false;
+        }
         const name = item.commodity_name.toLowerCase();
         if (q === 'rmc') return name.includes('recycled') || name.includes('rmc');
-        return name.includes(q) || item.terminal_name.toLowerCase().includes(q);
+        return name.includes(q);
       })
       .sort((a, b) => b.price_sell - a.price_sell)
-      .slice(0, 25);
-  }, [quotes, priceQuery]);
+      .slice(0, 18);
+  }, [quotes, sellQuery, sellSystemFilter]);
+
+  const refineryRanking = useMemo(() => {
+    return REFINERY_STATIONS.filter((st) => refSystem === 'Todos' || st.system === refSystem)
+      .map((st) => ({
+        ...st,
+        bonus: st.bonuses[refMineral] ?? 0,
+      }))
+      .sort((a, b) => b.bonus - a.bonus);
+  }, [refMineral, refSystem]);
 
   return (
     <div className="dock-section">
@@ -167,16 +302,24 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
             className={`pill-btn ${mode === 'routes' ? 'active' : ''}`}
             onClick={() => setMode('routes')}
           >
-            <Truck size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+            <Truck size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
             Rutas SCU
           </button>
           <button
             type="button"
-            className={`pill-btn ${mode === 'prices' ? 'active' : ''}`}
-            onClick={() => setMode('prices')}
+            className={`pill-btn ${mode === 'best_sell' ? 'active' : ''}`}
+            onClick={() => setMode('best_sell')}
           >
-            <Coins size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-            Precios / Salvamento
+            <Coins size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+            Mejor Venta
+          </button>
+          <button
+            type="button"
+            className={`pill-btn ${mode === 'refinery' ? 'active' : ''}`}
+            onClick={() => setMode('refinery')}
+          >
+            <Flame size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+            Refinerías
           </button>
         </div>
 
@@ -197,7 +340,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
         </div>
       )}
 
-      {mode === 'routes' ? (
+      {mode === 'routes' && (
         <>
           <div className="status-card">
             <div className="field-label" style={{ marginBottom: 6 }}>
@@ -306,55 +449,176 @@ export const TradePanel: React.FC<TradePanelProps> = ({ config }) => {
             )}
           </div>
         </>
-      ) : (
-        <>
-          <div className="search-box">
-            <Search size={14} />
-            <input
-              type="text"
-              value={priceQuery}
-              onChange={(e) => setPriceQuery(e.target.value)}
-              placeholder="Buscar mercancía o terminal (RMC, Quantainium…)"
-            />
-          </div>
+      )}
 
-          <div className="pill-row">
-            {QUICK_COMMODITIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`pill-btn ${priceQuery.toLowerCase() === c.toLowerCase() ? 'active' : ''}`}
-                onClick={() => setPriceQuery(c)}
+      {mode === 'best_sell' && (
+        <>
+          <div className="status-card">
+            <div className="field-label" style={{ marginBottom: 6 }}>
+              DÓNDE VENDER AL MEJOR PRECIO (UEX EN VIVO)
+            </div>
+            <div className="search-row">
+              <div className="search-box">
+                <Search size={14} />
+                <input
+                  type="text"
+                  value={sellQuery}
+                  onChange={(e) => setSellQuery(e.target.value)}
+                  placeholder="Mercancía o mineral (Quantainium, RMC, Gold…)"
+                />
+              </div>
+              <select
+                className="filter-select"
+                style={{ width: 95 }}
+                value={sellSystemFilter}
+                onChange={(e) => setSellSystemFilter(e.target.value)}
               >
-                {c}
-              </button>
-            ))}
+                <option value="">Todos</option>
+                <option value="Stanton">Stanton</option>
+                <option value="Pyro">Pyro</option>
+                <option value="Nyx">Nyx</option>
+              </select>
+            </div>
+
+            <div className="pill-row" style={{ marginTop: 6 }}>
+              {QUICK_SELL_COMMODITIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`pill-btn ${sellQuery.toLowerCase() === c.toLowerCase() ? 'active' : ''}`}
+                  onClick={() => setSellQuery(c)}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="results-list">
-            {priceMatches.length === 0 ? (
-              <div className="empty-state">Sin cotizaciones para “{priceQuery}”.</div>
+            {bestSellTerminals.length === 0 ? (
+              <div className="empty-state">Sin compradores registrados para “{sellQuery}”.</div>
             ) : (
-              priceMatches.map((q, idx) => (
-                <div key={`${q.commodity_name}-${q.terminal_name}-${idx}`} className="result-card">
+              bestSellTerminals.map((q, idx) => (
+                <div
+                  key={`${q.commodity_name}-${q.terminal_name}-${idx}`}
+                  className="result-card"
+                  style={idx === 0 ? { borderColor: 'rgba(212, 175, 55, 0.55)' } : undefined}
+                >
                   <div className="result-top">
-                    <span className="result-name">{q.terminal_name}</span>
-                    {isAutoLoadTerminal(q) && <span className="result-tag">Auto-Load</span>}
+                    <span className="result-name">
+                      {idx === 0 && (
+                        <Trophy
+                          size={12}
+                          style={{ color: 'var(--gold)', verticalAlign: 'middle', marginRight: 4 }}
+                        />
+                      )}
+                      #{idx + 1} {q.terminal_name}
+                    </span>
+                    <span className="result-meta tabular-nums" style={{ color: 'var(--ok)' }}>
+                      {q.price_sell.toLocaleString('es-ES')} aUEC/SCU
+                    </span>
                   </div>
                   <div className="result-bottom">
                     <span>
                       {q.commodity_name} · {q.star_system_name}
+                      {q.planet_name ? ` (${q.planet_name})` : ''}
                     </span>
-                    <span className="result-meta tabular-nums">
-                      {q.price_sell > 0
-                        ? `Vende ${q.price_sell.toLocaleString('es-ES')}`
-                        : `Compra ${q.price_buy.toLocaleString('es-ES')}`}{' '}
-                      aUEC
-                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span className="tabular-nums" style={{ color: 'var(--muted)' }}>
+                        {scuCapacity} SCU ={' '}
+                        {Math.round(q.price_sell * scuCapacity).toLocaleString('es-ES')}
+                      </span>
+                      {isAutoLoadTerminal(q) && <span className="result-tag">Auto-Load</span>}
+                    </div>
                   </div>
                 </div>
               ))
             )}
+          </div>
+        </>
+      )}
+
+      {mode === 'refinery' && (
+        <>
+          <div className="status-card">
+            <div className="field-label" style={{ marginBottom: 6 }}>
+              DÓNDE REFINAR CON MAYOR RENDIMIENTO (+YIELD %)
+            </div>
+            <div className="fracture-grid">
+              <label className="roi-field">
+                <span>Mineral a refinar</span>
+                <select
+                  className="filter-select"
+                  value={refMineral}
+                  onChange={(e) => setRefMineral(e.target.value)}
+                >
+                  {REFINERY_MINERALS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="roi-field">
+                <span>Sistema Solar</span>
+                <select
+                  className="filter-select"
+                  value={refSystem}
+                  onChange={(e) =>
+                    setRefSystem(e.target.value as 'Todos' | 'Stanton' | 'Pyro' | 'Nyx')
+                  }
+                >
+                  <option value="Todos">Todos</option>
+                  <option value="Stanton">Stanton</option>
+                  <option value="Pyro">Pyro</option>
+                  <option value="Nyx">Nyx</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Métodos óptimos de refinación */}
+            <div className="om-grid" style={{ marginTop: 8 }}>
+              {REFINERY_METHODS.map((m) => (
+                <div key={m.name} className="om-chip om-nearest" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+                  <strong style={{ fontSize: '0.66rem' }}>{m.name.split(' ')[0]}</strong>
+                  <span style={{ fontSize: '0.64rem', color: 'var(--ok)' }}>{m.yieldLabel}</span>
+                  <span style={{ fontSize: '0.6rem', color: 'var(--muted)' }}>{m.speed}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="results-list">
+            {refineryRanking.map((st, idx) => (
+              <div
+                key={st.name}
+                className="result-card row-between"
+                style={idx === 0 && st.bonus > 0 ? { borderColor: 'rgba(212, 175, 55, 0.55)' } : undefined}
+              >
+                <div>
+                  <div className="result-name">
+                    {idx === 0 && st.bonus > 0 && (
+                      <Trophy
+                        size={12}
+                        style={{ color: 'var(--gold)', verticalAlign: 'middle', marginRight: 4 }}
+                      />
+                    )}
+                    {st.name}
+                  </div>
+                  <div className="muted-sm">Sistema {st.system} · Mineral: {refMineral}</div>
+                </div>
+                <span
+                  className="result-meta tabular-nums"
+                  style={{
+                    color:
+                      st.bonus > 0 ? 'var(--ok)' : st.bonus < 0 ? '#fca5a5' : 'var(--muted)',
+                    fontSize: '0.9rem',
+                  }}
+                >
+                  {st.bonus > 0 ? `+${st.bonus}%` : `${st.bonus}%`}
+                </span>
+              </div>
+            ))}
           </div>
         </>
       )}
