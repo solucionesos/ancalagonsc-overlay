@@ -5,6 +5,7 @@ mod config;
 mod db;
 mod gamelog;
 mod mining_ocr;
+mod poi;
 mod showlocation;
 mod telemetry;
 
@@ -12,7 +13,10 @@ use audio::CabinAudioEngine;
 use autostart::{start_sc_process_watcher, sync_windows_autostart};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
-use mining_ocr::{capture_and_ocr_rs, RoiRect, RsScanResult};
+use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanResult};
+use poi::{
+    custom_pois_path, match_pois_from_ocr_text, merged_poi_catalog, CatalogPoi, PoiOcrScanResult,
+};
 use showlocation::{decode_showlocation, LocationFix};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -33,6 +37,7 @@ struct AppState {
     session_id: i64,
     dock_visible: Mutex<bool>,
     last_fix: Arc<Mutex<Option<LocationFix>>>,
+    discovered_pois: Arc<Mutex<Vec<CatalogPoi>>>,
 }
 
 #[tauri::command]
@@ -171,6 +176,58 @@ fn get_last_location_fix(state: State<'_, AppState>) -> Result<Option<LocationFi
 #[tauri::command]
 fn get_location_history(state: State<'_, AppState>) -> Result<Vec<LocationFix>, String> {
     state.db.list_location_fixes(20)
+}
+
+#[tauri::command]
+fn get_poi_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, String> {
+    let discovered = state
+        .discovered_pois
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    Ok(merged_poi_catalog(&discovered))
+}
+
+#[tauri::command]
+fn get_discovered_pois(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, String> {
+    state
+        .discovered_pois
+        .lock()
+        .map(|g| g.clone())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_custom_pois_path() -> String {
+    custom_pois_path()
+}
+
+#[tauri::command]
+async fn scan_poi_from_screen(
+    state: State<'_, AppState>,
+    extra_pois: Option<Vec<CatalogPoi>>,
+    current_body_hint: Option<String>,
+) -> Result<PoiOcrScanResult, String> {
+    let discovered = state
+        .discovered_pois
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let mut candidates = merged_poi_catalog(&discovered);
+    if let Some(saved) = extra_pois {
+        for p in saved {
+            candidates.push(p);
+        }
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw_text = capture_game_viewport_ocr()?;
+        let matches =
+            match_pois_from_ocr_text(&raw_text, &candidates, current_body_hint.as_deref());
+        Ok(PoiOcrScanResult { raw_text, matches })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -468,6 +525,7 @@ pub fn run() {
                 .ok()
                 .and_then(|mut v| v.pop());
             let last_fix_arc = Arc::new(Mutex::new(initial_last_fix));
+            let discovered_pois_arc = Arc::new(Mutex::new(Vec::<CatalogPoi>::new()));
 
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
@@ -476,6 +534,7 @@ pub fn run() {
                 session_id,
                 dock_visible: Mutex::new(!watch_sc_mode),
                 last_fix: Arc::clone(&last_fix_arc),
+                discovered_pois: Arc::clone(&discovered_pois_arc),
             };
             app.manage(app_state);
 
@@ -533,6 +592,8 @@ pub fn run() {
                 handle.clone(),
                 Arc::clone(&initial_cfg),
                 Arc::clone(&audio_engine),
+                Arc::clone(&discovered_pois_arc),
+                Arc::clone(&last_fix_arc),
             );
             clipboard::start_clipboard_listener(
                 handle,
@@ -558,7 +619,11 @@ pub fn run() {
             emit_nav_hud_state,
             submit_showlocation,
             get_last_location_fix,
-            get_location_history
+            get_location_history,
+            get_poi_catalog,
+            get_discovered_pois,
+            get_custom_pois_path,
+            scan_poi_from_screen
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

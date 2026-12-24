@@ -6,8 +6,10 @@ import {
   bridgeEmitNavHudState,
   bridgeEmitPartyHudState,
   bridgeGetConfig,
+  bridgeGetDiscoveredPois,
   bridgeGetLastLocationFix,
   bridgeGetLocationHistory,
+  bridgeGetPoiCatalog,
   bridgeGetSessions,
   bridgeKvGet,
   bridgeKvSet,
@@ -42,6 +44,7 @@ import {
 import type {
   AltarState,
   BrotherSummary,
+  CatalogPoi,
   CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
@@ -123,6 +126,8 @@ export const App: React.FC = () => {
   const [locationFix, setLocationFix] = useState<LocationFix | null>(null);
   const [locationHistory, setLocationHistory] = useState<LocationFix[]>([]);
   const [savedPois, setSavedPois] = useState<SavedPoi[]>([]);
+  const [poiCatalog, setPoiCatalog] = useState<CatalogPoi[]>([]);
+  const [discoveredPois, setDiscoveredPois] = useState<CatalogPoi[]>([]);
 
   // Sprint 2: Navegador de rutas, Dead Reckoning y Quantum Travel stale
   const [navTarget, setNavTarget] = useState<NavTarget | null>(null);
@@ -224,6 +229,15 @@ export const App: React.FC = () => {
     setLocationHistory(hist);
   }, []);
 
+  const refreshPoiCatalog = useCallback(async () => {
+    const [cat, disc] = await Promise.all([
+      bridgeGetPoiCatalog(),
+      bridgeGetDiscoveredPois(),
+    ]);
+    setPoiCatalog(cat);
+    setDiscoveredPois(disc);
+  }, []);
+
   // Carga inicial desde SQLite + sc.ancalagongames.com
   useEffect(() => {
     void (async () => {
@@ -239,6 +253,7 @@ export const App: React.FC = () => {
       if (Array.isArray(storedPois)) setSavedPois(storedPois);
       void refreshSessions();
       void refreshLocationHistory();
+      void refreshPoiCatalog();
       void handleSyncCatalog(cfg.grimoire_url, false);
 
       if (cfg.grimoire_token) {
@@ -278,6 +293,9 @@ export const App: React.FC = () => {
           showCabinToast(msg);
         }
       },
+      onPoiDiscovered: () => {
+        void refreshPoiCatalog();
+      },
       onSwitchTab: (tab) => {
         if (
           tab === 'codice' ||
@@ -308,7 +326,7 @@ export const App: React.FC = () => {
     });
 
     return () => cleanup();
-  }, [handleSyncCatalog, refreshLocationHistory, refreshSessions, showCabinToast, viewMode]);
+  }, [handleSyncCatalog, refreshLocationHistory, refreshPoiCatalog, refreshSessions, showCabinToast, viewMode]);
 
   // Registrar 30s de vuelo en SQLite automáticamente cuando hay telemetría activa (solo en ventana dock)
   useEffect(() => {
@@ -765,6 +783,9 @@ export const App: React.FC = () => {
           locationFix={locationFix}
           locationHistory={locationHistory}
           savedPois={savedPois}
+          poiCatalog={poiCatalog}
+          discoveredPois={discoveredPois}
+          onReloadPoiCatalog={() => void refreshPoiCatalog()}
           navTarget={navTarget}
           navMode={navMode}
           routeSolution={routeSolution}

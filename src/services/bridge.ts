@@ -1,9 +1,11 @@
 import type {
+  CatalogPoi,
   GameLogState,
   LocationFix,
   NavHudState,
   OverlayConfig,
   PartyHudState,
+  PoiOcrScanResult,
   RoiRect,
   RsScanResult,
   SessionRecord,
@@ -209,6 +211,44 @@ export async function bridgeGetLocationHistory(): Promise<LocationFix[]> {
   return [];
 }
 
+export async function bridgeGetPoiCatalog(): Promise<CatalogPoi[]> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<CatalogPoi[]>('get_poi_catalog');
+  }
+  return [];
+}
+
+export async function bridgeGetDiscoveredPois(): Promise<CatalogPoi[]> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<CatalogPoi[]>('get_discovered_pois');
+  }
+  return [];
+}
+
+export async function bridgeGetCustomPoisPath(): Promise<string> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<string>('get_custom_pois_path');
+  }
+  return '%APPDATA%\\AncalagonOverlay\\pois.json';
+}
+
+export async function bridgeScanPoiScreen(
+  extraPois: CatalogPoi[],
+  currentBodyHint?: string | null,
+): Promise<PoiOcrScanResult> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<PoiOcrScanResult>('scan_poi_from_screen', {
+      extraPois,
+      currentBodyHint: currentBodyHint || null,
+    });
+  }
+  return { raw_text: '', matches: [] };
+}
+
 export async function subscribeTauriEvents(handlers: {
   onInteractive: (val: boolean) => void;
   onTelemetry: (snap: TelemetrySnapshot) => void;
@@ -219,6 +259,7 @@ export async function subscribeTauriEvents(handlers: {
   onPartyHudState?: (state: PartyHudState) => void;
   onNavHudState?: (state: NavHudState) => void;
   onLocationFix?: (fix: LocationFix) => void;
+  onPoiDiscovered?: (poi: CatalogPoi) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -234,6 +275,7 @@ export async function subscribeTauriEvents(handlers: {
     listen<PartyHudState>('party:hud_state', (e) => handlers.onPartyHudState?.(e.payload)),
     listen<NavHudState>('nav:hud_state', (e) => handlers.onNavHudState?.(e.payload)),
     listen<LocationFix>('location:fix', (e) => handlers.onLocationFix?.(e.payload)),
+    listen<CatalogPoi>('poi:discovered', (e) => handlers.onPoiDiscovered?.(e.payload)),
   ]);
   return () => {
     for (const u of unsubs) u();

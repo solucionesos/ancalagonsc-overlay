@@ -9,6 +9,8 @@ use tauri::{AppHandle, Emitter};
 
 use crate::audio::CabinAudioEngine;
 use crate::config::OverlayConfig;
+use crate::poi::{normalize_text, parse_surrogate_line, CatalogPoi};
+use crate::showlocation::LocationFix;
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct GameLogState {
@@ -113,10 +115,74 @@ pub fn read_telemetry_passphrase(custom_folder: &str) -> Option<String> {
     }
 }
 
+fn record_discovered_poi(
+    app: &AppHandle,
+    discovered_pois: &Arc<Mutex<Vec<CatalogPoi>>>,
+    poi: CatalogPoi,
+) {
+    let mut changed = false;
+    if let Ok(mut list) = discovered_pois.lock() {
+        let key_name = normalize_text(&poi.name);
+        if let Some(existing) = list
+            .iter_mut()
+            .find(|p| normalize_text(&p.name) == key_name)
+        {
+            if (existing.lat_deg - poi.lat_deg).abs() > 0.01
+                || (existing.lon_deg - poi.lon_deg).abs() > 0.01
+                || existing.body_name != poi.body_name
+            {
+                *existing = poi.clone();
+                changed = true;
+            }
+        } else {
+            list.insert(0, poi.clone());
+            if list.len() > 80 {
+                list.truncate(80);
+            }
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = app.emit("poi:discovered", &poi);
+    }
+}
+
+fn scan_initial_surrogates(
+    app: &AppHandle,
+    log_path: &Path,
+    discovered_pois: &Arc<Mutex<Vec<CatalogPoi>>>,
+    body_hint: &str,
+) {
+    let Ok(meta) = std::fs::metadata(log_path) else {
+        return;
+    };
+    let len = meta.len();
+    let start = len.saturating_sub(512 * 1024);
+    let Ok(mut file) = File::open(log_path) else {
+        return;
+    };
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return;
+    }
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    while let Ok(bytes) = reader.read_line(&mut line) {
+        if bytes == 0 {
+            break;
+        }
+        if let Some(poi) = parse_surrogate_line(&line, body_hint) {
+            record_discovered_poi(app, discovered_pois, poi);
+        }
+        line.clear();
+    }
+}
+
 pub fn start_gamelog_watcher(
     app: AppHandle,
     config: Arc<Mutex<OverlayConfig>>,
     audio: Arc<CabinAudioEngine>,
+    discovered_pois: Arc<Mutex<Vec<CatalogPoi>>>,
+    last_fix: Arc<Mutex<Option<LocationFix>>>,
 ) {
     tauri::async_runtime::spawn(async move {
         let re_shard = Regex::new(r"(?i)shard[_\s=]+([a-z0-9_-]+)").unwrap();
@@ -150,6 +216,12 @@ pub fn start_gamelog_watcher(
                     state.log_found = true;
                     state.log_path = p.to_string_lossy().to_string();
                     offset = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                    let init_hint = last_fix
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().filter(|f| !f.in_space).map(|f| f.body_name.clone()))
+                        .unwrap_or_default();
+                    scan_initial_surrogates(&app, p, &discovered_pois, &init_hint);
                     let _ = app.emit("gamelog:state", &state);
                 } else {
                     state.log_found = false;
@@ -180,6 +252,22 @@ pub fn start_gamelog_watcher(
                                     }
                                     if let Some(cap) = re_location.captures(&line) {
                                         state.location = cap[1].to_string();
+                                    }
+
+                                    // Detección automática de POIs planetarios (SURROGATE en Alpha 5.0+)
+                                    if line.contains("SURROGATE") {
+                                        let body_hint = last_fix
+                                            .lock()
+                                            .ok()
+                                            .and_then(|g| {
+                                                g.as_ref()
+                                                    .filter(|f| !f.in_space)
+                                                    .map(|f| f.body_name.clone())
+                                            })
+                                            .unwrap_or_else(|| state.location.clone());
+                                        if let Some(poi) = parse_surrogate_line(&line, &body_hint) {
+                                            record_discovered_poi(&app, &discovered_pois, poi);
+                                        }
                                     }
 
                                     // Detectar transición Menú Principal <-> Juego para evitar alertas en menú

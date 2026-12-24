@@ -125,7 +125,7 @@ fn builtin_bodies() -> Vec<BodyDef> {
     ]
 }
 
-fn load_bodies() -> &'static Vec<BodyDef> {
+pub fn load_bodies() -> &'static Vec<BodyDef> {
     static BODIES: OnceLock<Vec<BodyDef>> = OnceLock::new();
     BODIES.get_or_init(|| {
         if let Some(cfg_dir) = dirs::config_dir() {
@@ -140,6 +140,47 @@ fn load_bodies() -> &'static Vec<BodyDef> {
         }
         builtin_bodies()
     })
+}
+
+pub fn find_body_by_name(name: &str) -> Option<&'static BodyDef> {
+    let clean = name.trim().to_lowercase();
+    if clean.is_empty() {
+        return None;
+    }
+    let bodies = load_bodies();
+    if let Some(exact) = bodies.iter().find(|b| b.name.to_lowercase() == clean) {
+        return Some(exact);
+    }
+    // Aliases frecuentes en Game.log (ej. "nyx1", "stanton2b", "delamar")
+    let compact = clean.replace([' ', '_', '-', '(', ')'], "");
+    bodies.iter().find(|b| {
+        let bn = b.name.to_lowercase().replace([' ', '_', '-', '(', ')'], "");
+        let sys_code = format!("{}{}", b.system.to_lowercase(), b.code.to_lowercase());
+        bn == compact
+            || bn.contains(&compact)
+            || compact.contains(&bn)
+            || compact.contains(&sys_code)
+    })
+}
+
+pub fn find_body_by_radius_and_hint(radius_km: f64, hint: &str) -> Option<&'static BodyDef> {
+    let bodies = load_bodies();
+    if !hint.trim().is_empty() {
+        if let Some(by_hint) = find_body_by_name(hint) {
+            if (by_hint.radius_km - radius_km).abs() <= 120.0 {
+                return Some(by_hint);
+            }
+        }
+    }
+    // Si no coincide el hint, buscar el cuerpo con radio más cercano (tolerancia 80 km)
+    bodies
+        .iter()
+        .min_by(|a, b| {
+            let da = (a.radius_km - radius_km).abs();
+            let db = (b.radius_km - radius_km).abs();
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .filter(|b| (b.radius_km - radius_km).abs() <= 80.0)
 }
 
 pub fn parse_raw_coordinates(text: &str) -> Option<RawCoords> {
@@ -171,7 +212,7 @@ fn body_hour_angle_deg(b: &BodyDef, t_ms: f64) -> f64 {
 }
 
 /// Designación SCAR (Murphy Exploration Group) compacta a partir de lat/lon (-90..90, -180..180).
-fn compute_scar(lat_deg: f64, lon_deg: f64) -> String {
+pub fn compute_scar(lat_deg: f64, lon_deg: f64) -> String {
     if lat_deg >= 80.0 {
         let sector = ((mod_pos(lon_deg, 360.0) / 90.0).floor() as i32) + 1;
         return format!("NP-{}", sector.clamp(1, 4));

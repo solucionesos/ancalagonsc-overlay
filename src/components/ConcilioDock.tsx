@@ -21,6 +21,7 @@ import {
 import type {
   AltarState,
   BrotherSummary,
+  CatalogPoi,
   CatalogSearchItem,
   GameLogState,
   GrimoireCatalogCache,
@@ -73,6 +74,9 @@ interface ConcilioDockProps {
   locationFix: LocationFix | null;
   locationHistory: LocationFix[];
   savedPois: SavedPoi[];
+  poiCatalog: CatalogPoi[];
+  discoveredPois: CatalogPoi[];
+  onReloadPoiCatalog: () => void;
   navTarget: NavTarget | null;
   navMode: NavMode;
   routeSolution: RouteSolution | null;
@@ -119,6 +123,9 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   locationFix,
   locationHistory,
   savedPois,
+  poiCatalog,
+  discoveredPois,
+  onReloadPoiCatalog,
   navTarget,
   navMode,
   routeSolution,
@@ -345,6 +352,9 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 lastFix={locationFix}
                 history={locationHistory}
                 savedPois={savedPois}
+                poiCatalog={poiCatalog}
+                discoveredPois={discoveredPois}
+                onReloadPoiCatalog={onReloadPoiCatalog}
                 navTarget={navTarget}
                 navMode={navMode}
                 routeSolution={routeSolution}

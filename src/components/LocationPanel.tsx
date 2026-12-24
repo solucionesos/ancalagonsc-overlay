@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bookmark,
@@ -8,11 +8,19 @@ import {
   Crosshair,
   Moon,
   Navigation,
+  Radar,
+  RefreshCw,
+  ScanText,
+  Search,
   Send,
   Sun,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  bridgeGetCustomPoisPath,
+  bridgeScanPoiScreen,
+} from '../services/bridge';
 import {
   computeOmTriangulation,
   createTargetFromFix,
@@ -20,12 +28,24 @@ import {
   formatEta,
   getBodySpecs,
 } from '../services/navigation';
-import type { LocationFix, NavMode, NavTarget, RouteSolution, SavedPoi, SquadWaypointKind } from '../types';
+import type {
+  CatalogPoi,
+  LocationFix,
+  NavMode,
+  NavTarget,
+  PoiOcrScanResult,
+  RouteSolution,
+  SavedPoi,
+  SquadWaypointKind,
+} from '../types';
 
 interface LocationPanelProps {
   lastFix: LocationFix | null;
   history: LocationFix[];
   savedPois: SavedPoi[];
+  poiCatalog: CatalogPoi[];
+  discoveredPois: CatalogPoi[];
+  onReloadPoiCatalog: () => void;
   navTarget: NavTarget | null;
   navMode: NavMode;
   routeSolution: RouteSolution | null;
@@ -58,10 +78,27 @@ function formatFixSummary(fix: LocationFix): string {
   return `[${fix.system}] ${fix.body_name} · SCAR ${fix.scar} · ${fix.lat_deg.toFixed(2)}°, ${fix.lon_deg.toFixed(2)}° · Alt ${formatAlt(fix.alt_m)} · ${fix.sun.summary}`;
 }
 
+function catalogPoiToTarget(poi: CatalogPoi): NavTarget {
+  const specs = getBodySpecs(poi.body_name, poi.om_km);
+  return {
+    label: poi.name,
+    bodyName: poi.body_name,
+    system: poi.system,
+    latDeg: poi.lat_deg,
+    lonDeg: poi.lon_deg,
+    altM: poi.alt_m || 0,
+    scar: poi.scar || 'POI',
+    omKm: poi.om_km ?? specs.omKm,
+  };
+}
+
 export const LocationPanel: React.FC<LocationPanelProps> = ({
   lastFix,
   history,
   savedPois,
+  poiCatalog,
+  discoveredPois,
+  onReloadPoiCatalog,
   navTarget,
   navMode,
   routeSolution,
@@ -90,6 +127,78 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
   const [wpName, setWpName] = useState('');
   const [wpKind, setWpKind] = useState<SquadWaypointKind>('rally');
   const [sendingWp, setSendingWp] = useState(false);
+
+  // Buscador de POIs + Escáner OCR de Starmap/HUD
+  const [poiQuery, setPoiQuery] = useState('');
+  const [poiOnlyCurrentBody, setPoiOnlyCurrentBody] = useState(false);
+  const [poiCategory, setPoiCategory] = useState<string>('all');
+  const [customPoisPath, setCustomPoisPath] = useState('');
+  const [ocrScanning, setOcrScanning] = useState(false);
+  const [ocrResult, setOcrResult] = useState<PoiOcrScanResult | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void bridgeGetCustomPoisPath().then(setCustomPoisPath);
+  }, []);
+
+  const filteredCatalogPois = useMemo(() => {
+    const q = poiQuery.trim().toLowerCase();
+    const curBody =
+      lastFix && !lastFix.in_space ? lastFix.body_name.trim().toLowerCase() : '';
+    return poiCatalog
+      .filter((p) => {
+        if (poiOnlyCurrentBody && curBody && p.body_name.toLowerCase() !== curBody) {
+          return false;
+        }
+        if (poiCategory !== 'all') {
+          if (poiCategory === 'gamelog' || poiCategory === 'custom') {
+            if (p.source !== poiCategory) return false;
+          } else if (p.category !== poiCategory) {
+            return false;
+          }
+        }
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.body_name.toLowerCase().includes(q) ||
+          p.system.toLowerCase().includes(q) ||
+          p.scar.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 18);
+  }, [poiCatalog, poiQuery, poiOnlyCurrentBody, poiCategory, lastFix]);
+
+  const handleScanPoiOcr = async () => {
+    setOcrScanning(true);
+    setOcrError(null);
+    try {
+      const extraSaved: CatalogPoi[] = savedPois.map((sp) => ({
+        id: sp.id,
+        name: sp.label,
+        body_name: sp.bodyName,
+        system: sp.system,
+        category: 'saved',
+        lat_deg: sp.latDeg,
+        lon_deg: sp.lonDeg,
+        alt_m: sp.altM,
+        scar: sp.scar,
+        om_km: sp.omKm ?? null,
+        source: 'saved',
+      }));
+      const hint = lastFix && !lastFix.in_space ? lastFix.body_name : null;
+      const res = await bridgeScanPoiScreen(extraSaved, hint);
+      setOcrResult(res);
+      if (res.matches.length > 0 && res.matches[0].score >= 85) {
+        onSetNavTarget(catalogPoiToTarget(res.matches[0].poi));
+      } else if (res.matches.length === 0) {
+        setOcrError('No se reconoció ningún POI del catálogo en pantalla. Abre el Starmap o apunta al marcador.');
+      }
+    } catch (err) {
+      setOcrError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOcrScanning(false);
+    }
+  };
 
   const omDistances = useMemo(() => {
     const refTarget = navTarget;
@@ -489,6 +598,231 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── BUSCADOR DE POIs, DETECTOR GAME.LOG (SURROGATE) Y ESCÁNER OCR STARMAP/HUD ── */}
+      <div className="status-card">
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <span
+            className="field-label"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <Search size={13} /> DESTINOS Y POIs ({poiCatalog.length})
+          </span>
+          <button
+            type="button"
+            className="btn-gold-sm"
+            disabled={ocrScanning}
+            onClick={() => void handleScanPoiOcr()}
+            title="Lee el nombre del POI visible en el Starmap o HUD con OCR nativo de Windows"
+          >
+            <ScanText size={12} />
+            {ocrScanning ? 'Escaneando…' : 'Leer Starmap (OCR)'}
+          </button>
+        </div>
+
+        {/* Resultados de OCR en pantalla */}
+        {ocrError && (
+          <div style={{ color: '#fca5a5', fontSize: '0.72rem', marginBottom: 6 }}>
+            {ocrError}
+          </div>
+        )}
+        {ocrResult && ocrResult.matches.length > 0 && (
+          <div className="route-active-box" style={{ marginBottom: 8 }}>
+            <div className="row-between" style={{ marginBottom: 4 }}>
+              <span className="muted-sm" style={{ color: 'var(--gold)' }}>
+                OCR detectó {ocrResult.matches.length} coincidencia(s):
+              </span>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setOcrResult(null)}
+                title="Cerrar resultado OCR"
+              >
+                <X size={10} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {ocrResult.matches.map((m) => (
+                <button
+                  key={`${m.poi.id}-${m.poi.source}`}
+                  type="button"
+                  className="mini-btn active-gold"
+                  onClick={() => onSetNavTarget(catalogPoiToTarget(m.poi))}
+                  title={`Fijar rumbo a ${m.poi.name} (${m.poi.body_name})`}
+                >
+                  <Navigation size={10} style={{ marginRight: 3 }} />
+                  {m.poi.name} · {m.poi.body_name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* POIs detectados automáticamente desde Game.log (SURROGATE Alpha 5.0+) */}
+        {discoveredPois.length > 0 && (
+          <div style={{ marginBottom: 8 }}>
+            <div
+              className="muted-sm"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                color: 'var(--ok)',
+                marginBottom: 4,
+              }}
+            >
+              <Radar size={12} />
+              <span>Detectados en Game.log ({discoveredPois.length}):</span>
+            </div>
+            <div className="results-list" style={{ maxHeight: 130, overflowY: 'auto' }}>
+              {discoveredPois.slice(0, 8).map((poi) => (
+                <div key={poi.id} className="result-card row-between">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="result-name">{poi.name}</div>
+                    <div className="muted-sm tabular-nums">
+                      {poi.body_name} · {poi.scar} · {poi.lat_deg.toFixed(2)}°,{' '}
+                      {poi.lon_deg.toFixed(2)}°
+                    </div>
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="btn-gold-sm"
+                      onClick={() => onSetNavTarget(catalogPoiToTarget(poi))}
+                    >
+                      <Navigation size={11} /> Ir
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      title="Guardar en Mis Puntos de Interés"
+                      onClick={() => onSavePoi(catalogPoiToTarget(poi))}
+                    >
+                      <Bookmark size={11} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Buscador del Catálogo de POIs */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr auto',
+            gap: '0.35rem',
+            marginBottom: 6,
+          }}
+        >
+          <input
+            type="text"
+            className="text-input"
+            style={{ padding: '0.32rem 0.5rem', fontSize: '0.76rem' }}
+            placeholder="Buscar POI (ej. Nam's Hub, Jumptown, Daymar)…"
+            value={poiQuery}
+            onChange={(e) => setPoiQuery(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            style={{ width: 'auto', fontSize: '0.72rem' }}
+            value={poiCategory}
+            onChange={(e) => setPoiCategory(e.target.value)}
+          >
+            <option value="all">Todos</option>
+            <option value="settlement">Asentamientos</option>
+            <option value="outpost">Outposts</option>
+            <option value="city">Ciudades</option>
+            <option value="cave">Cuevas</option>
+            <option value="wreck">Naufragios</option>
+            <option value="gamelog">Game.log</option>
+            <option value="custom">Custom JSON</option>
+          </select>
+        </div>
+
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <label className="toggle-inline" style={{ fontSize: '0.72rem' }}>
+            <input
+              type="checkbox"
+              checked={poiOnlyCurrentBody}
+              disabled={!lastFix || lastFix.in_space}
+              onChange={(e) => setPoiOnlyCurrentBody(e.target.checked)}
+            />
+            <span>
+              Solo planeta actual
+              {lastFix && !lastFix.in_space ? ` (${lastFix.body_name})` : ''}
+            </span>
+          </label>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={onReloadPoiCatalog}
+            title={`Recargar catálogo y ${customPoisPath}`}
+          >
+            <RefreshCw size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+            Recargar JSON
+          </button>
+        </div>
+
+        <div className="results-list" style={{ maxHeight: 195, overflowY: 'auto' }}>
+          {filteredCatalogPois.length === 0 ? (
+            <div className="muted-sm">Sin POIs para ese filtro.</div>
+          ) : (
+            filteredCatalogPois.map((poi) => (
+              <div key={`${poi.id}-${poi.source}`} className="result-card row-between">
+                <div style={{ minWidth: 0 }}>
+                  <div className="result-name">
+                    {poi.name}
+                    {poi.source === 'gamelog' && (
+                      <span className="tier-badge tier-mitico">LOG</span>
+                    )}
+                    {poi.source === 'custom' && (
+                      <span className="tier-badge tier-raro">JSON</span>
+                    )}
+                  </div>
+                  <div className="muted-sm tabular-nums">
+                    {poi.body_name} ({poi.system}) · {poi.scar} · {poi.lat_deg.toFixed(1)}°,{' '}
+                    {poi.lon_deg.toFixed(1)}°
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn-gold-sm"
+                    title="Fijar como destino de navegación"
+                    onClick={() => onSetNavTarget(catalogPoiToTarget(poi))}
+                  >
+                    <Navigation size={11} /> Ir
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    title="Guardar en Mis Puntos de Interés"
+                    onClick={() => onSavePoi(catalogPoiToTarget(poi))}
+                  >
+                    <Bookmark size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    title={`Enviar al Nexo Estelar (${partyRoom || 'OBLIVION-ALPHA'})`}
+                    onClick={() => void onShareWaypoint(catalogPoiToTarget(poi), 'rally')}
+                  >
+                    <Send size={11} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {customPoisPath && (
+          <div className="muted-sm" style={{ marginTop: 6, fontSize: '0.66rem', wordBreak: 'break-all' }}>
+            POIs propios de la flota: <code>{customPoisPath}</code>
           </div>
         )}
       </div>

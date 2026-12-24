@@ -13,6 +13,8 @@ use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
 };
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RoiRect {
@@ -41,15 +43,8 @@ pub struct RsScanResult {
     pub best_rs: Option<u32>,
 }
 
-/// Captura una región rectangular de pantalla con Win32 GDI y ejecuta WinRT `Windows.Media.Ocr`
-/// 100% en memoria en Rust (sin PowerShell, sin archivos temporales en disco).
 #[cfg(target_os = "windows")]
-pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
-    let x = roi.x.max(0);
-    let y = roi.y.max(0);
-    let w = roi.width.clamp(40, 1600);
-    let h = roi.height.clamp(30, 1200);
-
+fn run_ocr_on_rect(x: i32, y: i32, w: i32, h: i32) -> Result<String, String> {
     let bgra_pixels = capture_screen_bgra(x, y, w, h)?;
 
     let ibuf = CryptographicBuffer::CreateFromByteArray(&bgra_pixels)
@@ -65,12 +60,24 @@ pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
         .get()
         .map_err(|e| format!("Error ejecutando OCR: {}", e))?;
 
-    let raw_text = ocr_res
+    Ok(ocr_res
         .Text()
         .map(|hstr| hstr.to_string())
         .unwrap_or_default()
         .trim()
-        .to_string();
+        .to_string())
+}
+
+/// Captura una región rectangular de pantalla con Win32 GDI y ejecuta WinRT `Windows.Media.Ocr`
+/// 100% en memoria en Rust (sin PowerShell, sin archivos temporales en disco).
+#[cfg(target_os = "windows")]
+pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
+    let x = roi.x.max(0);
+    let y = roi.y.max(0);
+    let w = roi.width.clamp(40, 1600);
+    let h = roi.height.clamp(30, 1200);
+
+    let raw_text = run_ocr_on_rect(x, y, w, h)?;
 
     let numbers = extract_rs_candidates(&raw_text);
     let best_rs = numbers
@@ -83,6 +90,25 @@ pub fn capture_and_ocr_rs(roi: &RoiRect) -> Result<RsScanResult, String> {
         numbers,
         best_rs,
     })
+}
+
+/// Captura el área principal del juego (excluyendo el Dock lateral derecho de 460px)
+/// y extrae el texto visible del Starmap o HUD mediante WinRT OCR.
+#[cfg(target_os = "windows")]
+pub fn capture_game_viewport_ocr() -> Result<String, String> {
+    let (screen_w, screen_h) = unsafe {
+        (
+            GetSystemMetrics(SM_CXSCREEN).max(800),
+            GetSystemMetrics(SM_CYSCREEN).max(600),
+        )
+    };
+    let capture_w = if screen_w > 960 {
+        (screen_w - 460).clamp(400, 3840)
+    } else {
+        screen_w.clamp(400, 3840)
+    };
+    let capture_h = screen_h.clamp(300, 2160);
+    run_ocr_on_rect(0, 0, capture_w, capture_h)
 }
 
 #[cfg(target_os = "windows")]
@@ -157,6 +183,11 @@ fn capture_screen_bgra(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String
 
 #[cfg(not(target_os = "windows"))]
 pub fn capture_and_ocr_rs(_roi: &RoiRect) -> Result<RsScanResult, String> {
+    Err("OCR nativo solo disponible en Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn capture_game_viewport_ocr() -> Result<String, String> {
     Err("OCR nativo solo disponible en Windows".to_string())
 }
 

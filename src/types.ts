@@ -308,6 +308,30 @@ export interface SavedPoi extends NavTarget {
   createdAt: number;
 }
 
+export interface CatalogPoi {
+  id: string;
+  name: string;
+  body_name: string;
+  system: string;
+  category: string;
+  lat_deg: number;
+  lon_deg: number;
+  alt_m: number;
+  scar: string;
+  om_km?: number | null;
+  source: 'builtin' | 'custom' | 'gamelog' | 'saved' | string;
+}
+
+export interface PoiOcrMatch {
+  poi: CatalogPoi;
+  score: number;
+}
+
+export interface PoiOcrScanResult {
+  raw_text: string;
+  matches: PoiOcrMatch[];
+}
+
 export interface RouteSolution {
   mode: NavMode;
   bearingDeg: number;
