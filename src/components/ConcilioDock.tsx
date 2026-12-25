@@ -410,6 +410,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
         {tab === 'pyam' && (
           <PyamSessionPanel
             telemetry={telemetry}
+            currentShard={gameLog.shard}
             sessions={sessions}
           />
         )}

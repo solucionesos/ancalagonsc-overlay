@@ -12,6 +12,7 @@ pub struct SessionRecord {
     pub last_updated: String,
     pub ship_name: String,
     pub location: String,
+    pub shard: String,
     pub flight_seconds: i64,
     pub dissolutions: i64,
 }
@@ -45,6 +46,7 @@ impl LocalDb {
                 last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
                 ship_name TEXT NOT NULL DEFAULT 'Desconocida',
                 location TEXT NOT NULL DEFAULT 'El Vacío',
+                shard TEXT NOT NULL DEFAULT '',
                 flight_seconds INTEGER NOT NULL DEFAULT 0,
                 dissolutions INTEGER NOT NULL DEFAULT 0
             );
@@ -60,6 +62,11 @@ impl LocalDb {
             ",
         )
         .map_err(|e| e.to_string())?;
+        // Migración segura para bases existentes sin columna `shard`
+        let _ = conn.execute(
+            "ALTER TABLE flight_sessions ADD COLUMN shard TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -106,6 +113,7 @@ impl LocalDb {
         session_id: i64,
         ship_name: Option<&str>,
         location: Option<&str>,
+        shard: Option<&str>,
         add_seconds: i64,
         add_dissolutions: i64,
     ) -> Result<(), String> {
@@ -114,14 +122,16 @@ impl LocalDb {
             "UPDATE flight_sessions
              SET ship_name = COALESCE(NULLIF(?2, ''), ship_name),
                  location = COALESCE(NULLIF(?3, ''), location),
-                 flight_seconds = flight_seconds + ?4,
-                 dissolutions = dissolutions + ?5,
+                 shard = COALESCE(NULLIF(?4, ''), shard),
+                 flight_seconds = flight_seconds + ?5,
+                 dissolutions = dissolutions + ?6,
                  last_updated = CURRENT_TIMESTAMP
              WHERE id = ?1",
             params![
                 session_id,
                 ship_name.unwrap_or(""),
                 location.unwrap_or(""),
+                shard.unwrap_or(""),
                 add_seconds,
                 add_dissolutions
             ],
@@ -134,7 +144,7 @@ impl LocalDb {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, started_at, last_updated, ship_name, location, flight_seconds, dissolutions
+                "SELECT id, started_at, last_updated, ship_name, location, shard, flight_seconds, dissolutions
                  FROM flight_sessions
                  ORDER BY id DESC
                  LIMIT ?1",
@@ -149,8 +159,9 @@ impl LocalDb {
                     last_updated: row.get(2)?,
                     ship_name: row.get(3)?,
                     location: row.get(4)?,
-                    flight_seconds: row.get(5)?,
-                    dissolutions: row.get(6)?,
+                    shard: row.get(5)?,
+                    flight_seconds: row.get(6)?,
+                    dissolutions: row.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?;

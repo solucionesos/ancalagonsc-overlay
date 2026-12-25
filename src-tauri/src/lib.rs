@@ -246,6 +246,7 @@ fn record_session_progress(
     state: State<'_, AppState>,
     ship_name: Option<String>,
     location: Option<String>,
+    shard: Option<String>,
     add_seconds: i64,
     add_dissolutions: i64,
 ) -> Result<(), String> {
@@ -253,6 +254,7 @@ fn record_session_progress(
         state.session_id,
         ship_name.as_deref(),
         location.as_deref(),
+        shard.as_deref(),
         add_seconds,
         add_dissolutions,
     )

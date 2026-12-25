@@ -147,11 +147,28 @@ fn record_discovered_poi(
     }
 }
 
-fn scan_initial_surrogates(
+fn extract_shard_from_line(line: &str, re_pub_shard: &Regex, re_shard: &Regex) -> Option<String> {
+    if let Some(cap) = re_pub_shard.captures(line) {
+        return Some(cap[1].to_string());
+    }
+    if let Some(cap) = re_shard.captures(line) {
+        let candidate = cap[1].trim();
+        if candidate.len() >= 5 && !candidate.eq_ignore_ascii_case("unknown") && !candidate.eq_ignore_ascii_case("none") {
+            return Some(candidate.to_string());
+        }
+    }
+    None
+}
+
+fn scan_initial_log_context(
     app: &AppHandle,
     log_path: &Path,
     discovered_pois: &Arc<Mutex<Vec<CatalogPoi>>>,
     body_hint: &str,
+    state: &mut GameLogState,
+    re_pub_shard: &Regex,
+    re_shard: &Regex,
+    re_location: &Regex,
 ) {
     let Ok(meta) = std::fs::metadata(log_path) else {
         return;
@@ -170,6 +187,12 @@ fn scan_initial_surrogates(
         if bytes == 0 {
             break;
         }
+        if let Some(sh) = extract_shard_from_line(&line, re_pub_shard, re_shard) {
+            state.shard = sh;
+        }
+        if let Some(cap) = re_location.captures(&line) {
+            state.location = cap[1].to_string();
+        }
         if let Some(poi) = parse_surrogate_line(&line, body_hint) {
             record_discovered_poi(app, discovered_pois, poi);
         }
@@ -185,7 +208,8 @@ pub fn start_gamelog_watcher(
     last_fix: Arc<Mutex<Option<LocationFix>>>,
 ) {
     tauri::async_runtime::spawn(async move {
-        let re_shard = Regex::new(r"(?i)shard[_\s=]+([a-z0-9_-]+)").unwrap();
+        let re_pub_shard = Regex::new(r"(?i)\b((?:pub|ptu|eptu)_[a-z0-9]{3,8}_[0-9]{4,}_[0-9]{1,5})\b").unwrap();
+        let re_shard = Regex::new(r#"(?i)shard(?:_?id)?[\s:=\["]+([a-z0-9_-]{5,})"#).unwrap();
         let re_location = Regex::new(r"(?i)Location\[([^\]]+)\]").unwrap();
         let re_arm_in = Regex::new(r"(?i)\barmistice\b.*\b(enter|entered|entering)\b|\b(enter|entered|entering)\b.*\barmistice\b").unwrap();
         let re_arm_out = Regex::new(r"(?i)\barmistice\b.*\b(exit|exited|leave|leaving|left)\b|\b(exit|exited|leave|leaving|left)\b.*\barmistice\b").unwrap();
@@ -221,7 +245,16 @@ pub fn start_gamelog_watcher(
                         .ok()
                         .and_then(|g| g.as_ref().filter(|f| !f.in_space).map(|f| f.body_name.clone()))
                         .unwrap_or_default();
-                    scan_initial_surrogates(&app, p, &discovered_pois, &init_hint);
+                    scan_initial_log_context(
+                        &app,
+                        p,
+                        &discovered_pois,
+                        &init_hint,
+                        &mut state,
+                        &re_pub_shard,
+                        &re_shard,
+                        &re_location,
+                    );
                     let _ = app.emit("gamelog:state", &state);
                 } else {
                     state.log_found = false;
@@ -247,8 +280,11 @@ pub fn start_gamelog_watcher(
                                     offset += bytes as u64;
                                     let lower = line.to_lowercase();
 
-                                    if let Some(cap) = re_shard.captures(&line) {
-                                        state.shard = cap[1].to_string();
+                                    if let Some(sh) = extract_shard_from_line(&line, &re_pub_shard, &re_shard) {
+                                        if state.shard != sh {
+                                            state.shard = sh;
+                                            let _ = app.emit("gamelog:state", &state);
+                                        }
                                     }
                                     if let Some(cap) = re_location.captures(&line) {
                                         state.location = cap[1].to_string();

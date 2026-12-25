@@ -119,6 +119,7 @@ export async function bridgeGetSessions(): Promise<SessionRecord[]> {
 export async function bridgeRecordSessionTick(payload: {
   shipName?: string;
   location?: string;
+  shard?: string;
   addSeconds: number;
   addDissolutions: number;
 }): Promise<void> {
@@ -127,6 +128,7 @@ export async function bridgeRecordSessionTick(payload: {
   await invoke('record_session_progress', {
     shipName: payload.shipName || null,
     location: payload.location || null,
+    shard: payload.shard || null,
     addSeconds: payload.addSeconds,
     addDissolutions: payload.addDissolutions,
   });

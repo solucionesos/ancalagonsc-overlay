@@ -1,6 +1,6 @@
 [package]
 name = "ancalagon-overlay"
-version = "0.10.0"
+version = "0.10.1"
 description = "Ancalagon Overlay — HUD táctico no invasivo para Star Citizen conectado a Star Grimoire"
 authors = ["Ancalagon Oblivion Fleet"]
 edition = "2021"

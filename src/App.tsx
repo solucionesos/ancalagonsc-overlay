@@ -398,6 +398,7 @@ export const App: React.FC = () => {
           void bridgeRecordSessionTick({
             shipName: telemetryRef.current.ship_name,
             location: gameLogRef.current.location,
+            shard: gameLogRef.current.shard,
             addSeconds: 0,
             addDissolutions: 1,
           }).then(() => refreshSessions());
@@ -417,6 +418,18 @@ export const App: React.FC = () => {
     }
   }, [gameLog.log_found, refreshPoiCatalog]);
 
+  // Guardar el servidor/shard en la Bitácora inmediatamente al detectarlo en Game.log
+  useEffect(() => {
+    if (viewMode === 'hud' || !gameLog.shard) return;
+    void bridgeRecordSessionTick({
+      shipName: telemetryRef.current.ship_name,
+      location: gameLog.location,
+      shard: gameLog.shard,
+      addSeconds: 0,
+      addDissolutions: 0,
+    }).then(() => refreshSessions());
+  }, [gameLog.shard, gameLog.location, refreshSessions, viewMode]);
+
   // Registrar 30s de vuelo en SQLite automáticamente cuando hay telemetría activa (solo en ventana dock)
   useEffect(() => {
     if (viewMode === 'hud') return;
@@ -425,6 +438,7 @@ export const App: React.FC = () => {
       void bridgeRecordSessionTick({
         shipName: telemetryRef.current.ship_name,
         location: gameLogRef.current.location,
+        shard: gameLogRef.current.shard,
         addSeconds: 30,
         addDissolutions: 0,
       }).then(() => refreshSessions());

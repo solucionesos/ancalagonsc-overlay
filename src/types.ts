@@ -195,6 +195,7 @@ export interface SessionRecord {
   last_updated: string;
   ship_name: string;
   location: string;
+  shard: string;
   flight_seconds: number;
   dissolutions: number;
 }
