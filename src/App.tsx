@@ -5,6 +5,7 @@ import { CABIN_EVENTS } from './data/cabinEvents';
 import {
   bridgeEmitNavHudState,
   bridgeEmitPartyHudState,
+  bridgeFocusDockWindow,
   bridgeGetConfig,
   bridgeGetDiscoveredPois,
   bridgeGetGameLogState,
@@ -16,6 +17,7 @@ import {
   bridgeKvSet,
   bridgeOpenExternal,
   bridgeRecordSessionTick,
+  bridgeReturnFocusToGame,
   bridgeScanPoiScreen,
   bridgeSetInteractive,
   bridgeSubmitShowLocation,
@@ -242,6 +244,61 @@ export const App: React.FC = () => {
   useEffect(() => {
     gameLogRef.current = gameLog;
   }, [gameLog]);
+
+  // Evita que el Dock robe foco/audio a Star Citizen: solo activa foco de teclado al hacer clic en
+  // campos de texto/select y devuelve el foco al juego al terminar de escribir o salir del campo.
+  useEffect(() => {
+    if (viewMode === 'hud') return;
+
+    const isTextInput = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = (el as HTMLInputElement).type.toLowerCase();
+        return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset'].includes(type);
+      }
+      return el.isContentEditable;
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (isTextInput(ev.target)) {
+        void bridgeFocusDockWindow();
+      } else {
+        // Si veníamos de escribir en un input y ahora pulsamos un botón/pestaña, devolver foco al juego
+        if (isTextInput(document.activeElement)) {
+          (document.activeElement as HTMLElement).blur();
+          window.setTimeout(() => void bridgeReturnFocusToGame(), 30);
+        }
+      }
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && isTextInput(ev.target)) {
+        (ev.target as HTMLElement).blur();
+        void bridgeReturnFocusToGame();
+      }
+    };
+
+    const onFocusOut = (ev: FocusEvent) => {
+      if (isTextInput(ev.target) && !isTextInput(ev.relatedTarget)) {
+        window.setTimeout(() => {
+          if (!isTextInput(document.activeElement)) {
+            void bridgeReturnFocusToGame();
+          }
+        }, 40);
+      }
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('focusout', onFocusOut, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('focusout', onFocusOut, true);
+    };
+  }, [viewMode]);
 
   const showCabinToast = useCallback((text: string) => {
     setToastText(text);

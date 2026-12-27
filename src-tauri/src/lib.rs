@@ -273,6 +273,171 @@ fn record_session_progress(
     )
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) fn apply_no_activate_style(
+    win: &tauri::WebviewWindow,
+    click_through: bool,
+    no_activate: bool,
+) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+
+    if let Ok(raw) = win.hwnd() {
+        let hwnd = HWND(raw.0 as *mut _);
+        unsafe {
+            let mut ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            ex |= WS_EX_TOOLWINDOW.0;
+            if no_activate {
+                ex |= WS_EX_NOACTIVATE.0;
+            } else {
+                ex &= !WS_EX_NOACTIVATE.0;
+            }
+            if click_through {
+                ex |= WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0;
+            }
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex as isize);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn apply_no_activate_style(
+    _win: &tauri::WebviewWindow,
+    _click_through: bool,
+    _no_activate: bool,
+) {
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn show_window_no_activate(win: &tauri::WebviewWindow, click_through: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+    };
+
+    apply_no_activate_style(win, click_through, true);
+    if click_through {
+        let _ = win.set_ignore_cursor_events(true);
+    }
+    if let Ok(raw) = win.hwnd() {
+        let hwnd = HWND(raw.0 as *mut _);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    } else {
+        let _ = win.show();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn show_window_no_activate(win: &tauri::WebviewWindow, click_through: bool) {
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    if click_through {
+        let _ = win.set_ignore_cursor_events(true);
+    }
+}
+
+/// Devuelve el foco del sistema a la ventana principal de `StarCitizen.exe`
+/// (si está ejecutándose y visible) para que el juego nunca pierda prioridad ni audio.
+#[cfg(target_os = "windows")]
+pub(crate) fn focus_starcitizen_window() {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{BOOL, CloseHandle, HWND, LPARAM, MAX_PATH};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, EnumWindows, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        SetForegroundWindow,
+    };
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 {
+            return BOOL(1);
+        }
+        if let Ok(proc_handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            let mut buf = vec![0u16; (MAX_PATH as usize) * 2];
+            let mut size = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(
+                proc_handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut size,
+            )
+            .is_ok();
+            let _ = CloseHandle(proc_handle);
+            if ok && size > 0 {
+                let path = String::from_utf16_lossy(&buf[..size as usize]);
+                if path.to_lowercase().ends_with("starcitizen.exe") {
+                    let target_ptr = lparam.0 as *mut isize;
+                    *target_ptr = hwnd.0 as isize;
+                    return BOOL(0); // encontrado
+                }
+            }
+        }
+        BOOL(1)
+    }
+
+    unsafe {
+        let mut found_raw: isize = 0;
+        let _ = EnumWindows(Some(enum_proc), LPARAM(&mut found_raw as *mut isize as isize));
+        if found_raw != 0 {
+            let sc_hwnd = HWND(found_raw as *mut _);
+            let _ = SetForegroundWindow(sc_hwnd);
+            let _ = BringWindowToTop(sc_hwnd);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn focus_starcitizen_window() {}
+
+#[tauri::command]
+fn focus_dock_window(app: tauri::AppHandle) {
+    if let Some(dock) = app.get_webview_window("dock") {
+        apply_no_activate_style(&dock, false, false);
+        let _ = dock.set_focus();
+    }
+}
+
+#[tauri::command]
+fn return_focus_to_game(app: tauri::AppHandle) {
+    if let Some(dock) = app.get_webview_window("dock") {
+        apply_no_activate_style(&dock, false, true);
+    }
+    focus_starcitizen_window();
+}
+
 fn apply_dock_visibility(
     app: &tauri::AppHandle,
     state: &AppState,
@@ -283,11 +448,11 @@ fn apply_dock_visibility(
     }
     if let Some(dock) = app.get_webview_window("dock") {
         if visible {
-            let _ = dock.show();
-            let _ = dock.set_always_on_top(true);
-            let _ = dock.set_focus();
+            show_window_no_activate(&dock, false);
         } else {
+            apply_no_activate_style(&dock, false, true);
             let _ = dock.hide();
+            focus_starcitizen_window();
         }
     }
     let _ = app.emit("overlay:interactive", visible);
@@ -302,22 +467,22 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
         let m_pos = monitor.position();
         let m_size = monitor.size();
 
-        // HUD pasivo: tira pequeña centrada en borde superior + cinta de brújula, 100% click-through siempre
+        // HUD pasivo: tira pequeña centrada en borde superior + cinta de brújula, 100% click-through y WS_EX_NOACTIVATE siempre
         let hud_w = 780u32.min(m_size.width.saturating_sub(40));
         let hud_h = 152u32;
         let hud_x = m_pos.x + ((m_size.width as i32 - hud_w as i32) / 2);
         let hud_y = m_pos.y + 6;
         let _ = hud.set_size(PhysicalSize::new(hud_w, hud_h));
         let _ = hud.set_position(PhysicalPosition::new(hud_x, hud_y));
-        let _ = hud.set_always_on_top(true);
+        apply_no_activate_style(&hud, true, true);
         let _ = hud.set_ignore_cursor_events(true);
         if start_hidden {
             let _ = hud.hide();
         } else {
-            let _ = hud.show();
+            show_window_no_activate(&hud, true);
         }
 
-        // Dock lateral derecho: SOLO cubre 440px a la derecha; el 75%+ izquierdo va directo al juego
+        // Dock lateral derecho: SOLO cubre 440px a la derecha y nace sin robar foco (WS_EX_NOACTIVATE)
         if let Some(dock) = app.get_webview_window("dock") {
             let dock_w = 440u32.min(m_size.width.saturating_sub(40));
             let dock_h = ((m_size.height as f32) * 0.86) as u32;
@@ -325,11 +490,11 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
             let dock_y = m_pos.y + 52;
             let _ = dock.set_size(PhysicalSize::new(dock_w, dock_h));
             let _ = dock.set_position(PhysicalPosition::new(dock_x, dock_y));
-            let _ = dock.set_always_on_top(true);
+            apply_no_activate_style(&dock, false, true);
             if start_hidden {
                 let _ = dock.hide();
             } else {
-                let _ = dock.show();
+                show_window_no_activate(&dock, false);
             }
         }
     }
@@ -664,7 +829,9 @@ pub fn run() {
             get_custom_pois_path,
             import_scunpacked_starmap,
             get_target_solar,
-            scan_poi_from_screen
+            scan_poi_from_screen,
+            focus_dock_window,
+            return_focus_to_game
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

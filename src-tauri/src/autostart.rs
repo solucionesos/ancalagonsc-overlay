@@ -232,9 +232,7 @@ pub fn start_sc_process_watcher(
                 if auto_enabled {
                     if let Some(hud) = app.get_webview_window("hud") {
                         if status.running {
-                            let _ = hud.show();
-                            let _ = hud.set_always_on_top(true);
-                            let _ = hud.set_ignore_cursor_events(true);
+                            crate::show_window_no_activate(&hud, true);
                         } else if started_in_watch_mode {
                             let _ = hud.hide();
                         }

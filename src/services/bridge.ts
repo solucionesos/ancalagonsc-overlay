@@ -193,6 +193,20 @@ export async function bridgeEmitNavHudState(payload: NavHudState): Promise<void>
   }
 }
 
+export async function bridgeFocusDockWindow(): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('focus_dock_window');
+  }
+}
+
+export async function bridgeReturnFocusToGame(): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('return_focus_to_game');
+  }
+}
+
 export async function bridgeSubmitShowLocation(text: string): Promise<LocationFix> {
   if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core');
