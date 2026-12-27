@@ -39,6 +39,25 @@ export interface OverlayConfig {
   hotkey_toggle_overlay: string;
   hotkey_ghost_mode: string;
   hotkey_ocr_poi: string;
+  cockpit_enabled: boolean;
+  cockpit_preview_mode: boolean;
+  cockpit_monitor_name: string;
+  cockpit_brightness: number;
+  cockpit_auto_context: boolean;
+  cockpit_restore_cursor: boolean;
+  cockpit_keybinds: Record<string, string>;
+}
+
+export interface MonitorInfo {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  scale_factor: number;
+  is_primary: boolean;
+  is_bar_display: boolean;
 }
 
 export type GpwsWarning = 'none' | 'too_low' | 'sink_rate' | 'pull_up';

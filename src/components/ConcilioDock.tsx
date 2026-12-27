@@ -9,6 +9,7 @@ import {
   EyeOff,
   Flame,
   Keyboard,
+  Monitor,
   Pickaxe,
   Play,
   RefreshCw,
@@ -20,7 +21,11 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { bridgeOpenExternal } from '../services/bridge';
+import {
+  bridgeImportActionmaps,
+  bridgeListCockpitMonitors,
+  bridgeOpenExternal,
+} from '../services/bridge';
 import {
   checkLatestOverlayRelease,
   CURRENT_OVERLAY_VERSION,
@@ -34,6 +39,7 @@ import type {
   GameLogState,
   GrimoireCatalogCache,
   LocationFix,
+  MonitorInfo,
   NavMode,
   NavTarget,
   OverlayConfig,
@@ -195,6 +201,24 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   >(null);
   const [updateInfo, setUpdateInfo] = useState<OverlayUpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [actionmapMsg, setActionmapMsg] = useState<string | null>(null);
+
+  const refreshMonitors = async () => {
+    const list = await bridgeListCockpitMonitors();
+    setMonitors(list);
+  };
+
+  const handleImportActionmaps = async () => {
+    setActionmapMsg(null);
+    try {
+      const updated = await bridgeImportActionmaps();
+      onUpdateConfig(updated);
+      setActionmapMsg('✓ Keybinds importados desde actionmaps.xml');
+    } catch (err) {
+      setActionmapMsg(err instanceof Error ? err.message : 'No se encontró actionmaps.xml');
+    }
+  };
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -208,6 +232,7 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
 
   useEffect(() => {
     void handleCheckUpdate();
+    void refreshMonitors();
   }, []);
 
   useEffect(() => {
@@ -757,6 +782,124 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="status-card">
+              <div className="row-between" style={{ marginBottom: 6 }}>
+                <span
+                  className="field-label"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--gold)' }}
+                >
+                  <Monitor size={13} /> CABINA MFD (LESOWN 1920×480 TOUCH)
+                </span>
+                <button type="button" className="link-btn" onClick={() => void refreshMonitors()}>
+                  <RefreshCw size={11} /> Detectar
+                </button>
+              </div>
+
+              <label className="toggle-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(config.cockpit_enabled)}
+                  onChange={(e) =>
+                    onUpdateConfig({ ...config, cockpit_enabled: e.target.checked })
+                  }
+                />
+                <span>Activar pantalla Cabina MFD (monitor secundario)</span>
+              </label>
+
+              <div className="pill-row" style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className={`pill-btn ${config.cockpit_preview_mode ? 'active' : ''}`}
+                  onClick={() =>
+                    onUpdateConfig({
+                      ...config,
+                      cockpit_preview_mode: !config.cockpit_preview_mode,
+                    })
+                  }
+                >
+                  {config.cockpit_preview_mode ? '✓ Cerrar Vista Previa 4:1' : 'Abrir Vista Previa 4:1'}
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => void handleImportActionmaps()}
+                >
+                  Importar actionmaps.xml
+                </button>
+              </div>
+
+              {actionmapMsg && (
+                <div style={{ fontSize: '0.7rem', color: 'var(--gold)', marginTop: 5 }}>
+                  {actionmapMsg}
+                </div>
+              )}
+
+              {monitors.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div className="field-label" style={{ marginBottom: 3 }}>
+                    Monitor destino (auto-detecta barra 1920×480):
+                  </div>
+                  <select
+                    className="text-input"
+                    value={config.cockpit_monitor_name || ''}
+                    onChange={(e) =>
+                      onUpdateConfig({ ...config, cockpit_monitor_name: e.target.value })
+                    }
+                  >
+                    <option value="">Automático (LESOWN 4:1 / Secundario)</option>
+                    {monitors.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} · {m.width}×{m.height}
+                        {m.is_bar_display ? ' [LESOWN 4:1]' : m.is_primary ? ' [Principal]' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div style={{ marginTop: 8 }}>
+                <div className="field-label">
+                  Brillo nocturno MFD ({Math.round((config.cockpit_brightness ?? 0.85) * 100)}%)
+                </div>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={1}
+                  step={0.05}
+                  value={config.cockpit_brightness ?? 0.85}
+                  onChange={(e) =>
+                    onUpdateConfig({
+                      ...config,
+                      cockpit_brightness: Number(e.target.value),
+                    })
+                  }
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              <label className="toggle-inline">
+                <input
+                  type="checkbox"
+                  checked={config.cockpit_auto_context ?? true}
+                  onChange={(e) =>
+                    onUpdateConfig({ ...config, cockpit_auto_context: e.target.checked })
+                  }
+                />
+                <span>Auto-cambiar pestaña MFD (Combate / Vuelo)</span>
+              </label>
+
+              <label className="toggle-inline">
+                <input
+                  type="checkbox"
+                  checked={config.cockpit_restore_cursor ?? true}
+                  onChange={(e) =>
+                    onUpdateConfig({ ...config, cockpit_restore_cursor: e.target.checked })
+                  }
+                />
+                <span>Restaurar cursor al monitor principal tras toque</span>
+              </label>
             </div>
 
             <div className="status-card">

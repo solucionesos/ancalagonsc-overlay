@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GhostHud } from './components/GhostHud';
 import { ConcilioDock, type DockTab } from './components/ConcilioDock';
+import { CockpitView } from './components/CockpitView';
 import { CABIN_EVENTS } from './data/cabinEvents';
 import {
   bridgeEmitNavHudState,
@@ -122,7 +123,7 @@ export const App: React.FC = () => {
   const viewMode = (() => {
     if (typeof window === 'undefined') return 'both';
     const v = new URLSearchParams(window.location.search).get('view');
-    if (v === 'hud' || v === 'dock') return v;
+    if (v === 'hud' || v === 'dock' || v === 'cockpit') return v;
     return 'both';
   })();
 
@@ -1127,6 +1128,41 @@ export const App: React.FC = () => {
     const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
   }, [navTarget, navMode, locationFix, staleQt, driftM, triggerNavVoice, viewMode]);
+
+  if (viewMode === 'cockpit') {
+    return (
+      <CockpitView
+        config={config}
+        telemetry={telemetry}
+        gameLog={gameLog}
+        locationFix={locationFix}
+        navTarget={navTarget}
+        routeSolution={routeSolution}
+        partyMembers={partyMembers}
+        partyWaypoints={partyWaypoints}
+        refineryJobs={refineryJobs}
+        threats={threats}
+        onUpdateConfig={(next) => void handleUpdateConfig(next)}
+        onTriggerOcrPoi={() => void handleGlobalOcrPoi()}
+        onSelectWaypoint={(wp) => {
+          const specs = getBodySpecs(wp.body_name);
+          setNavTarget({
+            label: wp.label,
+            bodyName: wp.body_name,
+            system: wp.system,
+            latDeg: wp.lat_deg,
+            lonDeg: wp.lon_deg,
+            altM: wp.alt_m || 0,
+            scar: wp.scar || 'NEXO',
+            omKm: specs.omKm,
+          });
+        }}
+        onClearNavTarget={() => setNavTarget(null)}
+        onToggleDock={() => void bridgeSetInteractive(!interactive)}
+        onSendSosBeacon={() => handleToggleBeacon(true)}
+      />
+    );
+  }
 
   return (
     <div className={`overlay-root view-${viewMode}`}>

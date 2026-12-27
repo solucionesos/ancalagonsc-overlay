@@ -2,6 +2,7 @@ import type {
   CatalogPoi,
   GameLogState,
   LocationFix,
+  MonitorInfo,
   NavHudState,
   OverlayConfig,
   PartyHudState,
@@ -44,6 +45,42 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   hotkey_toggle_overlay: 'Alt+1',
   hotkey_ghost_mode: 'Alt+0',
   hotkey_ocr_poi: 'Alt+F',
+  cockpit_enabled: false,
+  cockpit_preview_mode: false,
+  cockpit_monitor_name: '',
+  cockpit_brightness: 0.85,
+  cockpit_auto_context: true,
+  cockpit_restore_cursor: true,
+  cockpit_keybinds: {
+    power: 'U',
+    engines: 'I',
+    gear: 'N',
+    atc: 'Alt+N',
+    coupled: 'C',
+    vtol: 'K',
+    lights: 'L',
+    doors: 'Alt+K',
+    lock_doors: 'Alt+L',
+    master_mode: 'B',
+    cruise: 'Alt+C',
+    self_destruct: 'Backspace',
+    pwr_weapons: 'F5',
+    pwr_engines: 'F6',
+    pwr_shields: 'F7',
+    pwr_reset: 'F8',
+    decoy: 'H',
+    noise: 'J',
+    lock_target: 'T',
+    cycle_hostile: '5',
+    missile_spacing: 'G',
+    scan_ping: 'Tab',
+    mining_mode: 'M',
+    mining_mod_1: 'Alt+1',
+    mining_mod_2: 'Alt+2',
+    mining_mod_3: 'Alt+3',
+    jettison: 'Alt+J',
+    eject: 'Alt+Y',
+  },
 };
 
 export function isTauriRuntime(): boolean {
@@ -205,6 +242,40 @@ export async function bridgeReturnFocusToGame(): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('return_focus_to_game');
   }
+}
+
+export async function bridgeListCockpitMonitors(): Promise<MonitorInfo[]> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<MonitorInfo[]>('list_cockpit_monitors');
+  }
+  return [];
+}
+
+export async function bridgeSyncCockpit(): Promise<boolean> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<boolean>('sync_cockpit');
+  }
+  return false;
+}
+
+export async function bridgeTriggerCockpitAction(
+  actionId: string,
+  holdMs?: number,
+): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('trigger_cockpit_action', { actionId, holdMs: holdMs ?? null });
+  }
+}
+
+export async function bridgeImportActionmaps(): Promise<OverlayConfig> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<OverlayConfig>('import_actionmaps_keybinds');
+  }
+  throw new Error('La importación de actionmaps.xml requiere ejecutar el Overlay en Windows.');
 }
 
 export async function bridgeSubmitShowLocation(text: string): Promise<LocationFix> {

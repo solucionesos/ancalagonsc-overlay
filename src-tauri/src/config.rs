@@ -1,6 +1,7 @@
+use crate::input_bridge::default_cockpit_keybinds;
 use crate::mining_ocr::RoiRect;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
@@ -40,6 +41,28 @@ pub struct OverlayConfig {
     pub hotkey_ghost_mode: String,
     #[serde(default = "default_hotkey_ocr_poi")]
     pub hotkey_ocr_poi: String,
+    #[serde(default)]
+    pub cockpit_enabled: bool,
+    #[serde(default)]
+    pub cockpit_preview_mode: bool,
+    #[serde(default)]
+    pub cockpit_monitor_name: String,
+    #[serde(default = "default_cockpit_brightness")]
+    pub cockpit_brightness: f32, // 0.4..=1.0
+    #[serde(default = "default_true")]
+    pub cockpit_auto_context: bool,
+    #[serde(default = "default_true")]
+    pub cockpit_restore_cursor: bool,
+    #[serde(default = "default_cockpit_keybinds")]
+    pub cockpit_keybinds: HashMap<String, String>,
+}
+
+fn default_cockpit_brightness() -> f32 {
+    0.85
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_auto_start_channel() -> String {
@@ -84,6 +107,13 @@ impl Default for OverlayConfig {
             hotkey_toggle_overlay: "Alt+1".to_string(),
             hotkey_ghost_mode: "Alt+0".to_string(),
             hotkey_ocr_poi: "Alt+F".to_string(),
+            cockpit_enabled: false,
+            cockpit_preview_mode: false,
+            cockpit_monitor_name: String::new(),
+            cockpit_brightness: 0.85,
+            cockpit_auto_context: true,
+            cockpit_restore_cursor: true,
+            cockpit_keybinds: default_cockpit_keybinds(),
         }
     }
 }

@@ -1,9 +1,11 @@
 mod audio;
 mod autostart;
 mod clipboard;
+mod cockpit_window;
 mod config;
 mod db;
 mod gamelog;
+mod input_bridge;
 mod mining_ocr;
 mod poi;
 mod showlocation;
@@ -11,9 +13,11 @@ mod telemetry;
 
 use audio::CabinAudioEngine;
 use autostart::{start_sc_process_watcher, sync_windows_autostart};
+use cockpit_window::{list_monitors, sync_cockpit_window, MonitorInfo};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
 use gamelog::GameLogState;
+use input_bridge::{default_cockpit_keybinds, import_sc_actionmaps, send_key_chord};
 use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanResult};
 use poi::{
     custom_pois_path, import_scunpacked_starmap_json, match_pois_from_ocr_text, merged_poi_catalog,
@@ -61,7 +65,62 @@ fn update_config(
         *guard = next.clone();
     }
     let _ = app.emit("config:updated", next.clone());
+    let app_clone = app.clone();
+    let cfg_clone = next.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = sync_cockpit_window(&app_clone, &cfg_clone);
+    });
     Ok(next)
+}
+
+#[tauri::command]
+fn list_cockpit_monitors(app: tauri::AppHandle) -> Vec<MonitorInfo> {
+    list_monitors(&app)
+}
+
+#[tauri::command]
+fn sync_cockpit(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    sync_cockpit_window(&app, &cfg)
+}
+
+#[tauri::command]
+async fn trigger_cockpit_action(
+    state: State<'_, AppState>,
+    action_id: String,
+    hold_ms: Option<u64>,
+) -> Result<(), String> {
+    let (chord, restore_cursor) = {
+        let cfg = state.config.lock().map_err(|e| e.to_string())?;
+        let key = cfg
+            .cockpit_keybinds
+            .get(&action_id)
+            .cloned()
+            .or_else(|| default_cockpit_keybinds().get(&action_id).cloned())
+            .ok_or_else(|| format!("Acción MFD desconocida: {}", action_id))?;
+        (key, cfg.cockpit_restore_cursor)
+    };
+    let hold = hold_ms.unwrap_or(55);
+    tauri::async_runtime::spawn_blocking(move || send_key_chord(&chord, hold, restore_cursor))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn import_actionmaps_keybinds(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<OverlayConfig, String> {
+    let mut cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let imported = import_sc_actionmaps(&cfg.sc_folder)?;
+    cfg.cockpit_keybinds = imported;
+    save_config(&cfg)?;
+    {
+        let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+        *guard = cfg.clone();
+    }
+    let _ = app.emit("config:updated", cfg.clone());
+    Ok(cfg)
 }
 
 #[tauri::command]
@@ -857,6 +916,12 @@ pub fn run() {
 
             position_windows(&handle, watch_sc_mode);
 
+            if let Ok(cfg) = initial_cfg.lock() {
+                if cfg.cockpit_enabled || cfg.cockpit_preview_mode {
+                    let _ = sync_cockpit_window(&handle, &cfg);
+                }
+            }
+
             // Icono en Bandeja del Sistema con emblema de Ancalagon
             let toggle_item =
                 MenuItem::with_id(app, "toggle", "Abrir / Ocultar Concilio (Alt+1)", true, None::<&str>)?;
@@ -946,7 +1011,11 @@ pub fn run() {
             get_target_solar,
             scan_poi_from_screen,
             focus_dock_window,
-            return_focus_to_game
+            return_focus_to_game,
+            list_cockpit_monitors,
+            sync_cockpit,
+            trigger_cockpit_action,
+            import_actionmaps_keybinds
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando Ancalagon Overlay");

@@ -1,0 +1,376 @@
+/* ── ANCALAGON COCKPIT MFD (LESOWN 1920x480 · 4:1 TOUCH BAR) ── */
+.cockpit-root {
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at 50% 0%, #17080a 0%, #070203 75%);
+  color: #f3e5ab;
+  font-family: 'Rajdhani', system-ui, -apple-system, sans-serif;
+  display: grid;
+  grid-template-columns: 22% 36% 23% 19%;
+  gap: 0.45vw;
+  padding: 0.45vw;
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  position: relative;
+}
+
+.cockpit-dimmer {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 999;
+}
+
+.cockpit-zone {
+  background: linear-gradient(180deg, rgba(22, 10, 12, 0.94), rgba(10, 4, 5, 0.98));
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  border-top: 2px solid rgba(212, 175, 55, 0.55);
+  border-radius: 6px;
+  padding: 0.5vw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35vw;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cockpit-zone.alert-danger {
+  border-color: rgba(239, 68, 68, 0.85);
+  box-shadow: inset 0 0 28px rgba(239, 68, 68, 0.25);
+}
+
+.cockpit-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35vw;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+  padding-bottom: 0.25vw;
+  flex-shrink: 0;
+}
+
+.cockpit-zone-title {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(10px, 0.82vw, 15px);
+  letter-spacing: 0.12em;
+  color: #d4af37;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cockpit-pill {
+  font-size: clamp(9px, 0.68vw, 12px);
+  padding: 0.12vw 0.4vw;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: #f3e5ab;
+  background: rgba(212, 175, 55, 0.08);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cockpit-pill.ok {
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.cockpit-pill.warn {
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.cockpit-pill.danger {
+  border-color: rgba(239, 68, 68, 0.85);
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.28);
+  animation: cockpitPulse 0.8s infinite alternate;
+}
+
+@keyframes cockpitPulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+/* ── ZONA 1: TELEMETRÍA VIVA ── */
+.cockpit-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3vw;
+}
+
+.cockpit-kpi {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  padding: 0.28vw 0.35vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.cockpit-kpi-val {
+  font-size: clamp(14px, 1.35vw, 26px);
+  font-weight: 800;
+  line-height: 1.05;
+  color: #f3e5ab;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-kpi-lbl {
+  font-size: clamp(8px, 0.58vw, 11px);
+  letter-spacing: 0.08em;
+  color: #a18a8a;
+  text-transform: uppercase;
+}
+
+.cockpit-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28vw;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.cockpit-bar-row {
+  display: grid;
+  grid-template-columns: 3.4vw 1fr 2.8vw;
+  align-items: center;
+  gap: 0.3vw;
+  font-size: clamp(9px, 0.72vw, 13px);
+  font-weight: 700;
+}
+
+.cockpit-bar-track {
+  height: clamp(6px, 0.55vw, 10px);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cockpit-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.cockpit-vitals-row {
+  display: flex;
+  gap: 0.3vw;
+  justify-content: space-between;
+  font-size: clamp(9px, 0.7vw, 13px);
+  color: #cbd5e1;
+  padding-top: 0.2vw;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* ── ZONA 2: MATRIZ TÁCTIL MFD 4x3 ── */
+.cockpit-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.28vw;
+  flex-shrink: 0;
+}
+
+.cockpit-tab-btn {
+  flex: 1 1 0;
+  padding: 0.32vw 0.4vw;
+  border-radius: 4px;
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  color: #a18a8a;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(9px, 0.72vw, 13px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cockpit-tab-btn.active {
+  background: rgba(196, 30, 58, 0.32);
+  border-color: #d4af37;
+  color: #f3e5ab;
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.18);
+}
+
+.cockpit-mfd-grid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 0.38vw;
+  min-height: 0;
+}
+
+.cockpit-mfd-btn {
+  position: relative;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 175, 55, 0.26);
+  background: linear-gradient(180deg, rgba(32, 14, 16, 0.92), rgba(16, 6, 8, 0.96));
+  color: #e5d8b0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15vw;
+  padding: 0.25vw;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cockpit-mfd-btn:active,
+.cockpit-mfd-btn.pressed {
+  transform: scale(0.95);
+  border-color: #ffffff;
+  background: rgba(212, 175, 55, 0.28);
+}
+
+.cockpit-mfd-btn.state-on {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(14, 72, 102, 0.55), rgba(8, 28, 42, 0.92));
+  color: #e0f2fe;
+  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.22);
+}
+
+.cockpit-mfd-btn.state-gold {
+  border-color: #d4af37;
+  background: linear-gradient(180deg, rgba(112, 84, 18, 0.45), rgba(32, 22, 6, 0.92));
+  color: #fef3c7;
+  box-shadow: inset 0 0 14px rgba(212, 175, 55, 0.24);
+}
+
+.cockpit-mfd-btn.state-armed {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.72), rgba(69, 10, 10, 0.95));
+  color: #ffffff;
+  animation: cockpitPulse 0.55s infinite alternate;
+}
+
+.cockpit-mfd-btn-label {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(9px, 0.76vw, 14px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.cockpit-mfd-btn-sub {
+  font-size: clamp(8px, 0.6vw, 11px);
+  color: rgba(243, 229, 171, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── ZONA 3: NAVEGACIÓN & BRÚJULA ── */
+.cockpit-compass-box {
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  border-radius: 5px;
+  padding: 0.35vw 0.5vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cockpit-heading-big {
+  font-size: clamp(18px, 1.8vw, 34px);
+  font-weight: 800;
+  color: #d4af37;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-nav-card {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  padding: 0.4vw 0.5vw;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.25vw;
+  min-height: 0;
+}
+
+.cockpit-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.3vw;
+  flex-shrink: 0;
+}
+
+.cockpit-mini-btn {
+  padding: 0.35vw 0.4vw;
+  border-radius: 5px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(196, 30, 58, 0.18);
+  color: #f3e5ab;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(9px, 0.68vw, 12px);
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25vw;
+}
+
+.cockpit-mini-btn:active {
+  transform: scale(0.96);
+  background: rgba(212, 175, 55, 0.3);
+}
+
+/* ── ZONA 4: FLOTA, REFINERÍA & AMENAZAS ── */
+.cockpit-ops-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28vw;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cockpit-wp-btn {
+  width: 100%;
+  text-align: left;
+  padding: 0.32vw 0.42vw;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.08);
+  color: #e0f2fe;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3vw;
+  font-size: clamp(9px, 0.7vw, 13px);
+}
+
+.cockpit-wp-btn:active {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.cockpit-footer-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3vw;
+  font-size: clamp(9px, 0.66vw, 12px);
+  color: #a18a8a;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 0.22vw;
+  flex-shrink: 0;
+}
