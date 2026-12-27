@@ -1,12 +1,23 @@
-/* ── ANCALAGON COCKPIT MFD (LESOWN 1920x480 · 4:1 TOUCH BAR) ── */
+/* ── ANCALAGON COCKPIT MFD v2 — DYNAMIC HOLOGRAPHIC SIMPIT (1920x480 · 4:1) ── */
 .cockpit-root {
+  --mfd-accent: #d4af37;
+  --mfd-accent-soft: rgba(212, 175, 55, 0.28);
+  --mfd-accent-glow: rgba(212, 175, 55, 0.22);
+  --mfd-secondary: #38bdf8;
+  --mfd-danger: #ef4444;
+  --mfd-bg: #050203;
+  --mfd-panel: rgba(14, 7, 9, 0.92);
+
   width: 100vw;
   height: 100vh;
-  background: radial-gradient(circle at 50% 0%, #17080a 0%, #070203 75%);
+  background:
+    radial-gradient(circle at 22% 0%, var(--mfd-accent-glow) 0%, transparent 45%),
+    radial-gradient(circle at 78% 100%, rgba(56, 189, 248, 0.08) 0%, transparent 48%),
+    var(--mfd-bg);
   color: #f3e5ab;
   font-family: 'Rajdhani', system-ui, -apple-system, sans-serif;
   display: grid;
-  grid-template-columns: minmax(0, 22fr) minmax(0, 36fr) minmax(0, 23fr) minmax(0, 19fr);
+  grid-template-columns: minmax(0, 23fr) minmax(0, 35fr) minmax(0, 23fr) minmax(0, 19fr);
   gap: 0.45vw;
   padding: 0.45vw;
   box-sizing: border-box;
@@ -17,6 +28,59 @@
   position: relative;
 }
 
+/* Temas holográficos intercambiables al vuelo (estilo fabricantes SC) */
+.cockpit-root.theme-aegis {
+  --mfd-accent: #38bdf8;
+  --mfd-accent-soft: rgba(56, 189, 248, 0.32);
+  --mfd-accent-glow: rgba(56, 189, 248, 0.16);
+  --mfd-secondary: #22d3ee;
+  color: #e0f2fe;
+}
+
+.cockpit-root.theme-drake {
+  --mfd-accent: #f59e0b;
+  --mfd-accent-soft: rgba(245, 158, 11, 0.34);
+  --mfd-accent-glow: rgba(245, 158, 11, 0.16);
+  --mfd-secondary: #fbbf24;
+  color: #fef3c7;
+}
+
+.cockpit-root.theme-crimson {
+  --mfd-accent: #ef4444;
+  --mfd-accent-soft: rgba(239, 68, 68, 0.4);
+  --mfd-accent-glow: rgba(239, 68, 68, 0.22);
+  --mfd-secondary: #f97316;
+  color: #fee2e2;
+}
+
+/* Textura holográfica sutil de scanlines CRT/MFD */
+.cockpit-root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* Borde animado de alerta roja en combate / misil / GPWS */
+.cockpit-root.red-alert::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 3px solid rgba(239, 68, 68, 0.85);
+  box-shadow: inset 0 0 42px rgba(239, 68, 68, 0.35);
+  pointer-events: none;
+  z-index: 60;
+  animation: cockpitPulse 0.65s infinite alternate;
+}
+
 .cockpit-dimmer {
   position: fixed;
   inset: 0;
@@ -25,61 +89,85 @@
   z-index: 999;
 }
 
+/* Paneles biselados estilo MFD de nave */
 .cockpit-zone {
-  background: linear-gradient(180deg, rgba(22, 10, 12, 0.94), rgba(10, 4, 5, 0.98));
-  border: 1px solid rgba(212, 175, 55, 0.28);
-  border-top: 2px solid rgba(212, 175, 55, 0.55);
-  border-radius: 6px;
-  padding: 0.5vw;
+  position: relative;
+  background: linear-gradient(180deg, rgba(18, 9, 12, 0.94), rgba(7, 3, 5, 0.98));
+  border: 1px solid var(--mfd-accent-soft);
+  border-top: 2px solid var(--mfd-accent);
+  border-radius: 4px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  padding: 0.45vw;
   display: flex;
   flex-direction: column;
-  gap: 0.35vw;
+  gap: 0.32vw;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65);
 }
 
 .cockpit-zone.alert-danger {
-  border-color: rgba(239, 68, 68, 0.85);
-  box-shadow: inset 0 0 28px rgba(239, 68, 68, 0.25);
+  border-color: rgba(239, 68, 68, 0.9);
+  box-shadow: inset 0 0 32px rgba(239, 68, 68, 0.28);
 }
 
 .cockpit-zone-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35vw;
-  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
-  padding-bottom: 0.25vw;
+  gap: 0.3vw;
+  border-bottom: 1px solid var(--mfd-accent-soft);
+  padding-bottom: 0.22vw;
   flex-shrink: 0;
 }
 
 .cockpit-zone-title {
   font-family: 'Cinzel', serif;
-  font-size: clamp(10px, 0.82vw, 15px);
+  font-size: clamp(9px, 0.78vw, 14px);
   letter-spacing: 0.12em;
-  color: #d4af37;
+  color: var(--mfd-accent);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3vw;
+}
+
+.cockpit-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: cockpitPulse 1.3s infinite alternate;
+  flex-shrink: 0;
+}
+
+.cockpit-live-dot.offline {
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+  animation: none;
 }
 
 .cockpit-pill {
-  font-size: clamp(9px, 0.68vw, 12px);
-  padding: 0.12vw 0.4vw;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  color: #f3e5ab;
-  background: rgba(212, 175, 55, 0.08);
+  font-size: clamp(8px, 0.62vw, 11px);
+  padding: 0.1vw 0.36vw;
+  border-radius: 3px;
+  border: 1px solid var(--mfd-accent-soft);
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
   font-weight: 700;
   white-space: nowrap;
+  letter-spacing: 0.05em;
 }
 
 .cockpit-pill.ok {
-  border-color: rgba(16, 185, 129, 0.55);
+  border-color: rgba(16, 185, 129, 0.6);
   color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.12);
+  background: rgba(16, 185, 129, 0.14);
 }
 
 .cockpit-pill.warn {
@@ -89,107 +177,138 @@
 }
 
 .cockpit-pill.danger {
-  border-color: rgba(239, 68, 68, 0.85);
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.28);
-  animation: cockpitPulse 0.8s infinite alternate;
+  border-color: rgba(239, 68, 68, 0.9);
+  color: #ffffff;
+  background: rgba(220, 38, 38, 0.42);
+  animation: cockpitPulse 0.55s infinite alternate;
 }
 
 @keyframes cockpitPulse {
-  from { opacity: 0.72; }
+  from { opacity: 0.68; }
   to { opacity: 1; }
 }
 
-/* ── ZONA 1: TELEMETRÍA VIVA ── */
-.cockpit-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.3vw;
+@keyframes radarSweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-.cockpit-kpi {
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 4px;
-  padding: 0.28vw 0.35vw;
+/* ── ZONA 1: INSTRUMENTOS RADIALES SVG + ESTADO DE NAVE ── */
+.cockpit-gauges-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35vw;
+  align-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cockpit-dial-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.35));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 5px;
+  padding: 0.2vw;
+  height: 100%;
+  min-height: 0;
 }
 
-.cockpit-kpi-val {
-  font-size: clamp(14px, 1.35vw, 26px);
+.cockpit-led-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.22vw;
+  flex-shrink: 0;
+}
+
+.cockpit-led {
+  text-align: center;
+  font-size: clamp(7px, 0.56vw, 10px);
   font-weight: 800;
-  line-height: 1.05;
-  color: #f3e5ab;
+  letter-spacing: 0.06em;
+  padding: 0.16vw 0.1vw;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.02);
+  color: rgba(255, 255, 255, 0.35);
+  transition: all 0.2s ease;
+}
+
+.cockpit-led.on {
+  border-color: var(--mfd-secondary);
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
+}
+
+.cockpit-led.gold {
+  border-color: var(--mfd-accent);
+  background: var(--mfd-accent-glow);
+  color: var(--mfd-accent);
+}
+
+.cockpit-seg-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22vw;
+  flex-shrink: 0;
+}
+
+.cockpit-seg-row {
+  display: grid;
+  grid-template-columns: 2.3vw 1fr 2.4vw;
+  align-items: center;
+  gap: 0.25vw;
+  font-size: clamp(8px, 0.65vw, 12px);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.cockpit-kpi-lbl {
-  font-size: clamp(8px, 0.58vw, 11px);
-  letter-spacing: 0.08em;
-  color: #a18a8a;
-  text-transform: uppercase;
-}
-
-.cockpit-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 0.28vw;
-  flex: 1 1 auto;
-  justify-content: center;
-}
-
-.cockpit-bar-row {
+.cockpit-seg-track {
   display: grid;
-  grid-template-columns: 3.4vw 1fr 2.8vw;
-  align-items: center;
-  gap: 0.3vw;
-  font-size: clamp(9px, 0.72vw, 13px);
-  font-weight: 700;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  height: clamp(6px, 0.48vw, 9px);
 }
 
-.cockpit-bar-track {
-  height: clamp(6px, 0.55vw, 10px);
+.cockpit-seg-cell {
+  border-radius: 1px;
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.cockpit-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.2s ease;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .cockpit-vitals-row {
   display: flex;
   gap: 0.3vw;
   justify-content: space-between;
-  font-size: clamp(9px, 0.7vw, 13px);
+  font-size: clamp(8px, 0.66vw, 12px);
   color: #cbd5e1;
-  padding-top: 0.2vw;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 0.18vw;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── ZONA 2: MATRIZ TÁCTIL MFD 4x3 ── */
-.cockpit-tabs {
+.cockpit-tabs-row {
   display: flex;
   align-items: center;
-  gap: 0.28vw;
+  gap: 0.24vw;
   flex-shrink: 0;
 }
 
 .cockpit-tab-btn {
   flex: 1 1 0;
-  padding: 0.32vw 0.4vw;
-  border-radius: 4px;
-  border: 1px solid rgba(212, 175, 55, 0.22);
-  background: rgba(255, 255, 255, 0.03);
+  padding: 0.28vw 0.3vw;
+  border-radius: 3px;
+  border: 1px solid var(--mfd-accent-soft);
+  background: rgba(255, 255, 255, 0.025);
   color: #a18a8a;
   font-family: 'Cinzel', serif;
-  font-size: clamp(9px, 0.72vw, 13px);
+  font-size: clamp(8px, 0.68vw, 12px);
   font-weight: 700;
   letter-spacing: 0.08em;
   cursor: pointer;
@@ -197,140 +316,190 @@
 }
 
 .cockpit-tab-btn.active {
-  background: rgba(196, 30, 58, 0.32);
-  border-color: #d4af37;
-  color: #f3e5ab;
-  box-shadow: 0 0 12px rgba(212, 175, 55, 0.18);
+  background: linear-gradient(180deg, rgba(196, 30, 58, 0.42), rgba(110, 12, 28, 0.55));
+  border-color: var(--mfd-accent);
+  color: #ffffff;
+  box-shadow: 0 0 12px var(--mfd-accent-glow);
+}
+
+.cockpit-theme-dot {
+  width: clamp(14px, 1.05vw, 19px);
+  height: clamp(14px, 1.05vw, 19px);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
 }
 
 .cockpit-mfd-grid {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  gap: 0.38vw;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 0.34vw;
   min-height: 0;
 }
 
 .cockpit-mfd-btn {
   position: relative;
-  border-radius: 6px;
-  border: 1px solid rgba(212, 175, 55, 0.26);
-  background: linear-gradient(180deg, rgba(32, 14, 16, 0.92), rgba(16, 6, 8, 0.96));
-  color: #e5d8b0;
+  border-radius: 4px;
+  border: 1px solid var(--mfd-accent-soft);
+  background: linear-gradient(180deg, rgba(28, 13, 16, 0.92), rgba(11, 5, 7, 0.96));
+  color: inherit;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.15vw;
-  padding: 0.25vw;
+  gap: 0.12vw;
+  padding: 0.22vw;
   cursor: pointer;
   transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+/* Barra superior luminosa estilo botón físico retroiluminado */
+.cockpit-mfd-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 0 0 2px 2px;
+}
+
+.cockpit-mfd-btn.state-on::before {
+  background: var(--mfd-secondary);
+  box-shadow: 0 0 10px var(--mfd-secondary);
+}
+
+.cockpit-mfd-btn.state-gold::before {
+  background: var(--mfd-accent);
+  box-shadow: 0 0 10px var(--mfd-accent);
 }
 
 .cockpit-mfd-btn:active,
 .cockpit-mfd-btn.pressed {
-  transform: scale(0.95);
+  transform: scale(0.94);
   border-color: #ffffff;
-  background: rgba(212, 175, 55, 0.28);
+  background: var(--mfd-accent-glow);
+  box-shadow: 0 0 16px var(--mfd-accent-glow);
 }
 
 .cockpit-mfd-btn.state-on {
-  border-color: #38bdf8;
-  background: linear-gradient(180deg, rgba(14, 72, 102, 0.55), rgba(8, 28, 42, 0.92));
+  border-color: var(--mfd-secondary);
+  background: linear-gradient(180deg, rgba(14, 72, 102, 0.52), rgba(7, 24, 38, 0.94));
   color: #e0f2fe;
-  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.22);
+  box-shadow: inset 0 0 16px rgba(56, 189, 248, 0.2);
 }
 
 .cockpit-mfd-btn.state-gold {
-  border-color: #d4af37;
-  background: linear-gradient(180deg, rgba(112, 84, 18, 0.45), rgba(32, 22, 6, 0.92));
-  color: #fef3c7;
-  box-shadow: inset 0 0 14px rgba(212, 175, 55, 0.24);
+  border-color: var(--mfd-accent);
+  background: linear-gradient(180deg, rgba(112, 84, 18, 0.42), rgba(26, 18, 5, 0.94));
+  box-shadow: inset 0 0 14px var(--mfd-accent-glow);
 }
 
 .cockpit-mfd-btn.state-armed {
   border-color: #ef4444;
-  background: linear-gradient(180deg, rgba(185, 28, 28, 0.72), rgba(69, 10, 10, 0.95));
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.78), rgba(69, 10, 10, 0.96));
   color: #ffffff;
-  animation: cockpitPulse 0.55s infinite alternate;
+  animation: cockpitPulse 0.45s infinite alternate;
 }
 
 .cockpit-mfd-btn-label {
   font-family: 'Cinzel', serif;
-  font-size: clamp(9px, 0.76vw, 14px);
+  font-size: clamp(8px, 0.72vw, 13px);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-align: center;
   line-height: 1.1;
 }
 
 .cockpit-mfd-btn-sub {
-  font-size: clamp(8px, 0.6vw, 11px);
-  color: rgba(243, 229, 171, 0.65);
+  font-size: clamp(7px, 0.56vw, 10px);
+  opacity: 0.68;
   font-variant-numeric: tabular-nums;
 }
 
-/* ── ZONA 3: NAVEGACIÓN & BRÚJULA ── */
-.cockpit-compass-box {
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(212, 175, 55, 0.3);
+/* ── ZONA 3: CINTA DE BRÚJULA ANIMADA + RADAR TÁCTICO ── */
+.cockpit-ribbon-wrap {
+  position: relative;
+  height: clamp(28px, 2.3vw, 44px);
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--mfd-accent-soft);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cockpit-nav-split {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 44% 56%;
+  gap: 0.35vw;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.cockpit-radar-box {
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08), rgba(0, 0, 0, 0.62));
+  border: 1px solid rgba(56, 189, 248, 0.25);
   border-radius: 5px;
-  padding: 0.35vw 0.5vw;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
 }
 
-.cockpit-heading-big {
-  font-size: clamp(18px, 1.8vw, 34px);
-  font-weight: 800;
-  color: #d4af37;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+.cockpit-radar-sweep {
+  transform-origin: 50px 50px;
+  animation: radarSweep 4.8s linear infinite;
 }
 
 .cockpit-nav-card {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 5px;
-  padding: 0.4vw 0.5vw;
-  flex: 1 1 auto;
+  padding: 0.35vw 0.42vw;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 0.25vw;
+  gap: 0.2vw;
+  min-width: 0;
   min-height: 0;
 }
 
 .cockpit-action-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.3vw;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.28vw;
   flex-shrink: 0;
 }
 
 .cockpit-mini-btn {
-  padding: 0.35vw 0.4vw;
-  border-radius: 5px;
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  background: rgba(196, 30, 58, 0.18);
-  color: #f3e5ab;
+  padding: 0.3vw 0.35vw;
+  border-radius: 4px;
+  border: 1px solid var(--mfd-accent-soft);
+  background: rgba(196, 30, 58, 0.2);
+  color: inherit;
   font-family: 'Cinzel', serif;
-  font-size: clamp(9px, 0.68vw, 12px);
+  font-size: clamp(8px, 0.64vw, 11px);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.25vw;
+  gap: 0.22vw;
 }
 
 .cockpit-mini-btn:active {
-  transform: scale(0.96);
-  background: rgba(212, 175, 55, 0.3);
+  transform: scale(0.95);
+  background: var(--mfd-accent-glow);
 }
 
 /* ── ZONA 4: FLOTA, REFINERÍA & AMENAZAS ── */
@@ -338,25 +507,36 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.28vw;
+  gap: 0.24vw;
   min-height: 0;
   overflow: hidden;
+}
+
+.cockpit-kpi-mini {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  padding: 0.24vw 0.3vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .cockpit-wp-btn {
   width: 100%;
   text-align: left;
-  padding: 0.32vw 0.42vw;
+  padding: 0.28vw 0.38vw;
   border-radius: 4px;
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  border: 1px solid rgba(56, 189, 248, 0.34);
   background: rgba(56, 189, 248, 0.08);
   color: #e0f2fe;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.3vw;
-  font-size: clamp(9px, 0.7vw, 13px);
+  gap: 0.25vw;
+  font-size: clamp(8px, 0.66vw, 12px);
 }
 
 .cockpit-wp-btn:active {
@@ -367,10 +547,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.3vw;
-  font-size: clamp(9px, 0.66vw, 12px);
+  gap: 0.28vw;
+  font-size: clamp(8px, 0.62vw, 11px);
   color: #a18a8a;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 0.22vw;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 0.2vw;
   flex-shrink: 0;
 }
