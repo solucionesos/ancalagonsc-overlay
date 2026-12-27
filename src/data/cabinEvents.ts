@@ -41,4 +41,11 @@ export const CABIN_EVENTS: readonly CabinEventMeta[] = [
   { id: 'nav_llegada', label: 'Nav: Destino alcanzado', sample: 'Destination reached.', sampleEs: 'Destino alcanzado.' },
   { id: 'nav_recalibrar', label: 'Nav: Recalibrar posición', sample: 'Position stale. Recalibrate coordinates.', sampleEs: 'Posición desactualizada. Recalibrar coordenadas.' },
   { id: 'nav_desvio', label: 'Nav: Fuera de curso', sample: 'Off course. Correct heading.', sampleEs: 'Fuera de curso. Corregir rumbo.' },
+  { id: 'misil_bloqueo', label: 'Combate: Bloqueo de misil', sample: 'Missile lock detected.', sampleEs: 'Bloqueo de misil detectado.' },
+  { id: 'misil_entrante', label: 'Combate: ¡Misil entrante!', sample: 'Warning: incoming missile!', sampleEs: '¡Alerta: misil entrante!' },
+  { id: 'contramedidas_bajas', label: 'Combate: Contramedidas bajas', sample: 'Countermeasures low.', sampleEs: 'Contramedidas bajas.' },
+  { id: 'radiacion_detectada', label: 'FPS: Radiación ambiental', sample: 'Warning: ambient radiation detected.', sampleEs: 'Alerta: radiación ambiental detectada.' },
+  { id: 'hidratacion_baja', label: 'FPS: Hidratación crítica', sample: 'Caution: hydration critical.', sampleEs: 'Precaución: hidratación crítica.' },
+  { id: 'refineria_lista', label: 'Refinería: Orden completada', sample: 'Refinery order complete.', sampleEs: 'Orden de refinería completada.' },
+  { id: 'peligro_shard', label: 'Shard: Alerta de peligro hostil', sample: 'Warning: hostile activity reported in sector.', sampleEs: 'Alerta: actividad hostil reportada en el sector.' },
 ];

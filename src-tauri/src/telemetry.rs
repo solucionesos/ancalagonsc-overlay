@@ -42,6 +42,18 @@ pub struct TelemetrySnapshot {
     pub pilot_seated: bool,
     pub health_pct: f32,
     pub oxygen_pct: f32,
+    pub hunger_pct: f32,
+    pub thirst_pct: f32,
+    pub body_temp_c: f32,
+    pub external_temp_c: f32,
+    pub radiation_rate: f32,
+    pub breathable_atmosphere: bool,
+    pub uec_balance: Option<i64>,
+    pub missile_alert: String, // "none" | "lock" | "incoming"
+    pub under_fire: bool,
+    pub proximity_warn: bool,
+    pub decoy_count: Option<u32>,
+    pub noise_count: Option<u32>,
     pub last_error: String,
 }
 
@@ -57,6 +69,10 @@ struct PrevFlags {
     lights_on: bool,
     shield_alert_level: u8, // 0=nominal, 1=minor(25/50), 2=major(15)
     gpws_level: u8,         // 0=none, 1=too_low, 2=sink_rate, 3=pull_up
+    missile_level: u8,      // 0=none, 1=lock, 2=incoming
+    cm_low: bool,
+    rad_alert: bool,
+    thirst_alert: bool,
 }
 
 pub fn start_telemetry_worker(
@@ -111,7 +127,14 @@ pub fn start_telemetry_worker(
                                 connected: true,
                                 health_pct: 100.0,
                                 oxygen_pct: 100.0,
+                                hunger_pct: 100.0,
+                                thirst_pct: 100.0,
+                                body_temp_c: 37.0,
+                                external_temp_c: 20.0,
+                                breathable_atmosphere: true,
                                 shield_pct: 100.0,
+                                missile_alert: "none".to_string(),
+                                gpws_warning: "none".to_string(),
                                 ..Default::default()
                             };
                             let _ = app.emit("telemetry:frame", &snap);
@@ -153,10 +176,55 @@ pub fn start_telemetry_worker(
                                                         100.0
                                                     };
                                                 }
+                                                if let Some(hu) = v.hunger {
+                                                    if hu.max > 0.0 {
+                                                        snap.hunger_pct = (hu.current / hu.max * 100.0).clamp(0.0, 100.0);
+                                                    }
+                                                }
+                                                if let Some(th) = v.thirst {
+                                                    if th.max > 0.0 {
+                                                        snap.thirst_pct = (th.current / th.max * 100.0).clamp(0.0, 100.0);
+                                                    }
+                                                }
+                                                if let Some(bt) = v.body_temperature {
+                                                    if bt.current.is_finite() {
+                                                        snap.body_temp_c = bt.current;
+                                                    }
+                                                }
+                                            }
+                                            if let Some(env) = actor.environment {
+                                                if env.external_temperature.is_finite() {
+                                                    snap.external_temp_c = env.external_temperature;
+                                                }
+                                                if env.ambient_radiation_rate.is_finite() {
+                                                    snap.radiation_rate = env.ambient_radiation_rate.max(0.0);
+                                                }
+                                                snap.breathable_atmosphere = env.breathable_atmosphere;
                                             }
                                             if let Some(st) = actor.state {
                                                 // 3 = ACTOR_LOCOMOTION_STATE_SEATED
                                                 snap.pilot_seated = st.locomotion == 3 || !st.seat_name.trim().is_empty();
+                                                if st.uec_balance > 0 {
+                                                    snap.uec_balance = Some(st.uec_balance);
+                                                }
+                                            }
+                                        }
+
+                                        if let Some(wpn) = frame.weapons {
+                                            let mut dec: Option<u32> = None;
+                                            let mut noi: Option<u32> = None;
+                                            for cm in wpn.countermeasures {
+                                                match cm.r#type {
+                                                    1 => dec = Some(dec.unwrap_or(0) + cm.amount),
+                                                    2 => noi = Some(noi.unwrap_or(0) + cm.amount),
+                                                    _ => {}
+                                                }
+                                            }
+                                            if dec.is_some() {
+                                                snap.decoy_count = dec;
+                                            }
+                                            if noi.is_some() {
+                                                snap.noise_count = noi;
                                             }
                                         }
 
@@ -167,6 +235,10 @@ pub fn start_telemetry_worker(
                                         }
 
                                         let mut shield_alert: u8 = 0;
+                                        let mut missile_lvl: u8 = 0;
+                                        snap.under_fire = false;
+                                        snap.proximity_warn = false;
+                                        snap.missile_alert = "none".to_string();
 
                                         if let Some(vehicle) = frame.vehicle {
                                             if let Some(vs) = vehicle.state {
@@ -184,6 +256,18 @@ pub fn start_telemetry_worker(
 
                                                 if let Some(ann) = vs.annunciators {
                                                     // 3/4 = MINOR, 5/6 = MAJOR
+                                                    snap.under_fire = ann.hit >= 3;
+                                                    snap.proximity_warn = ann.prox >= 3;
+                                                    missile_lvl = match ann.misl {
+                                                        5 | 6 => 2,
+                                                        3 | 4 => 1,
+                                                        _ => 0,
+                                                    };
+                                                    snap.missile_alert = match missile_lvl {
+                                                        2 => "incoming".to_string(),
+                                                        1 => "lock".to_string(),
+                                                        _ => "none".to_string(),
+                                                    };
                                                     if ann.hit >= 3 || ann.misl >= 3 {
                                                         snap.in_combat = true;
                                                     }
@@ -255,6 +339,7 @@ pub fn start_telemetry_worker(
                                             &snap,
                                             shield_alert,
                                             gpws_lvl,
+                                            missile_lvl,
                                         );
                                         let _ = app.emit("telemetry:frame", &snap);
                                     }
@@ -352,7 +437,14 @@ fn detect_transitions(
     snap: &TelemetrySnapshot,
     shield_alert: u8,
     gpws_lvl: u8,
+    missile_lvl: u8,
 ) {
+    let cm_low = snap.pilot_seated
+        && snap.vehicle_type == "spaceship"
+        && snap.decoy_count.map(|c| c <= 4).unwrap_or(false);
+    let rad_alert = snap.radiation_rate > 0.15;
+    let thirst_alert = snap.thirst_pct > 0.0 && snap.thirst_pct <= 20.0;
+
     if !prev.initialized {
         prev.initialized = true;
         prev.pilot_seated = snap.pilot_seated;
@@ -364,6 +456,10 @@ fn detect_transitions(
         prev.lights_on = snap.lights_on;
         prev.shield_alert_level = shield_alert;
         prev.gpws_level = gpws_lvl;
+        prev.missile_level = missile_lvl;
+        prev.cm_low = cm_low;
+        prev.rad_alert = rad_alert;
+        prev.thirst_alert = thirst_alert;
         return;
     }
 
@@ -450,6 +546,22 @@ fn detect_transitions(
             _ => {}
         }
     }
+    if missile_lvl > prev.missile_level {
+        match missile_lvl {
+            2 => fire_event(app, config, audio, "misil_entrante"),
+            1 => fire_event(app, config, audio, "misil_bloqueo"),
+            _ => {}
+        }
+    }
+    if cm_low && !prev.cm_low {
+        fire_event(app, config, audio, "contramedidas_bajas");
+    }
+    if rad_alert && !prev.rad_alert {
+        fire_event(app, config, audio, "radiacion_detectada");
+    }
+    if thirst_alert && !prev.thirst_alert {
+        fire_event(app, config, audio, "hidratacion_baja");
+    }
 
     prev.pilot_seated = snap.pilot_seated;
     prev.power_on = snap.power_on;
@@ -460,4 +572,8 @@ fn detect_transitions(
     prev.lights_on = snap.lights_on;
     prev.shield_alert_level = shield_alert;
     prev.gpws_level = gpws_lvl;
+    prev.missile_level = missile_lvl;
+    prev.cm_low = cm_low;
+    prev.rad_alert = rad_alert;
+    prev.thirst_alert = thirst_alert;
 }

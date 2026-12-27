@@ -30,9 +30,12 @@ import type {
   NavTarget,
   OverlayConfig,
   PartyMemberState,
+  RefineryJob,
   RouteSolution,
   SavedPoi,
   SessionRecord,
+  ShardThreat,
+  ShardThreatKind,
   SquadWaypoint,
   SquadWaypointKind,
   TelemetrySnapshot,
@@ -68,6 +71,8 @@ interface ConcilioDockProps {
   partyRoom: string;
   partyMembers: PartyMemberState[];
   partyWaypoints: SquadWaypoint[];
+  refineryJobs: RefineryJob[];
+  threats: ShardThreat[];
   partySelfId: string;
   beaconActive: boolean;
   beaconNote: string;
@@ -88,6 +93,22 @@ interface ConcilioDockProps {
   onDeletePoi: (id: string) => void;
   onShareWaypoint: (target: NavTarget, kind?: SquadWaypointKind) => Promise<void>;
   onDeleteWaypoint: (waypointId: string) => void;
+  onCreateRefineryJob: (payload: {
+    station: string;
+    mineral: string;
+    scu: number;
+    method: string;
+    duration_mins: number;
+    is_fleet_offering: boolean;
+  }) => Promise<void>;
+  onCollectRefineryJob: (job: RefineryJob) => Promise<void>;
+  onDeleteRefineryJob: (id: string) => Promise<void>;
+  onReportThreat: (payload: {
+    location_label: string;
+    kind: ShardThreatKind;
+    note: string;
+  }) => Promise<void>;
+  onDeleteThreat: (id: string) => Promise<void>;
   onSubmitShowLocation: (text: string) => Promise<void>;
   requestedTab?: DockTab | null;
   onRequestedTabHandled?: () => void;
@@ -117,6 +138,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   partyRoom,
   partyMembers,
   partyWaypoints,
+  refineryJobs,
+  threats,
   partySelfId,
   beaconActive,
   beaconNote,
@@ -137,6 +160,11 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   onDeletePoi,
   onShareWaypoint,
   onDeleteWaypoint,
+  onCreateRefineryJob,
+  onCollectRefineryJob,
+  onDeleteRefineryJob,
+  onReportThreat,
+  onDeleteThreat,
   onSubmitShowLocation,
   requestedTab,
   onRequestedTabHandled,
@@ -344,7 +372,15 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               </button>
             </div>
             {campoSubTab === 'mineria' ? (
-              <MiningPanel config={config} onUpdateConfig={onUpdateConfig} />
+              <MiningPanel
+                config={config}
+                altar={altar}
+                refineryJobs={refineryJobs}
+                onCreateRefineryJob={onCreateRefineryJob}
+                onCollectRefineryJob={onCollectRefineryJob}
+                onDeleteRefineryJob={onDeleteRefineryJob}
+                onUpdateConfig={onUpdateConfig}
+              />
             ) : campoSubTab === 'comercio' ? (
               <TradePanel config={config} />
             ) : (
@@ -380,8 +416,11 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
             brother={brother}
             connected={partyConnected}
             room={partyRoom}
+            currentShard={gameLog.shard}
+            locationFix={locationFix}
             members={partyMembers}
             waypoints={partyWaypoints}
+            threats={threats}
             selfId={partySelfId}
             beaconActive={beaconActive}
             beaconNote={beaconNote}
@@ -396,6 +435,8 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
               setCampoSubTab('ubicacion');
             }}
             onDeleteWaypoint={onDeleteWaypoint}
+            onReportThreat={onReportThreat}
+            onDeleteThreat={onDeleteThreat}
           />
         )}
 

@@ -6,9 +6,12 @@ import {
   HeartPulse,
   MapPin,
   Navigation,
+  Plus,
   Radio,
   RefreshCw,
+  Server,
   Shield,
+  Skull,
   Trash2,
   Users,
   Wind,
@@ -16,10 +19,13 @@ import {
 import { fetchActivePartyRooms } from '../services/partyClient';
 import type {
   BrotherSummary,
+  LocationFix,
   NavTarget,
   OverlayConfig,
   PartyMemberState,
   PartyRoomSummary,
+  ShardThreat,
+  ShardThreatKind,
   SquadWaypoint,
 } from '../types';
 
@@ -44,8 +50,11 @@ interface PartyPanelProps {
   brother: BrotherSummary | null;
   connected: boolean;
   room: string;
+  currentShard: string;
+  locationFix: LocationFix | null;
   members: PartyMemberState[];
   waypoints: SquadWaypoint[];
+  threats: ShardThreat[];
   selfId: string;
   beaconActive: boolean;
   beaconNote: string;
@@ -56,6 +65,12 @@ interface PartyPanelProps {
   onChangeBeaconNote: (note: string) => void;
   onNavigateToTarget: (target: NavTarget) => void;
   onDeleteWaypoint: (waypointId: string) => void;
+  onReportThreat: (payload: {
+    location_label: string;
+    kind: ShardThreatKind;
+    note: string;
+  }) => Promise<void>;
+  onDeleteThreat: (id: string) => Promise<void>;
 }
 
 function statusBadge(m: PartyMemberState): { label: string; cls: string } {
@@ -72,8 +87,11 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
   brother,
   connected,
   room,
+  currentShard,
+  locationFix,
   members,
   waypoints,
+  threats,
   selfId,
   beaconActive,
   beaconNote,
@@ -84,10 +102,17 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
   onChangeBeaconNote,
   onNavigateToTarget,
   onDeleteWaypoint,
+  onReportThreat,
+  onDeleteThreat,
 }) => {
   const [roomInput, setRoomInput] = useState(config.party_room || 'OBLIVION-ALPHA');
   const [activeRooms, setActiveRooms] = useState<PartyRoomSummary[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [showThreatForm, setShowThreatForm] = useState(false);
+  const [threatLoc, setThreatLoc] = useState('');
+  const [threatKind, setThreatKind] = useState<ShardThreatKind>('interdiction');
+  const [threatNote, setThreatNote] = useState('');
+  const [sendingThreat, setSendingThreat] = useState(false);
 
   const loadRooms = async () => {
     setLoadingRooms(true);
@@ -322,6 +347,128 @@ export const PartyPanel: React.FC<PartyPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* Alertas de Peligro por Shard (30 min TTL, sincronizadas con Nexo Estelar) */}
+      <div className="status-card" style={{ borderColor: 'rgba(196, 30, 58, 0.35)' }}>
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <span
+            className="field-label"
+            style={{ color: '#fca5a5', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <Skull size={13} /> PELIGROS EN SHARD ({threats.length})
+          </span>
+          <button
+            type="button"
+            className="btn-crimson-sm"
+            onClick={() => {
+              if (!showThreatForm && !threatLoc && locationFix && !locationFix.in_space) {
+                setThreatLoc(`${locationFix.body_name} (${locationFix.scar})`);
+              }
+              setShowThreatForm((v) => !v);
+            }}
+          >
+            <Plus size={11} /> {showThreatForm ? 'Cerrar' : 'Reportar'}
+          </button>
+        </div>
+
+        {showThreatForm && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 8 }}>
+            <input
+              type="text"
+              className="text-input"
+              style={{ padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
+              placeholder="Ubicación (ej. OM-1 Daymar, Brio's…)"
+              value={threatLoc}
+              onChange={(e) => setThreatLoc(e.target.value)}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.1fr auto', gap: 4 }}>
+              <select
+                className="text-input"
+                style={{ padding: '0.3rem', fontSize: '0.72rem' }}
+                value={threatKind}
+                onChange={(e) => setThreatKind(e.target.value as ShardThreatKind)}
+              >
+                <option value="interdiction">Interdicción</option>
+                <option value="pirates">Piratas</option>
+                <option value="camped">Emboscada</option>
+                <option value="pvp">PvP activo</option>
+              </select>
+              <input
+                type="text"
+                className="text-input"
+                style={{ padding: '0.3rem 0.45rem', fontSize: '0.72rem' }}
+                placeholder="Nota (ej. Mantis + 2 F7A)"
+                value={threatNote}
+                onChange={(e) => setThreatNote(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn-crimson-sm"
+                disabled={sendingThreat || !threatLoc.trim()}
+                onClick={async () => {
+                  setSendingThreat(true);
+                  try {
+                    await onReportThreat({
+                      location_label: threatLoc.trim(),
+                      kind: threatKind,
+                      note: threatNote.trim(),
+                    });
+                    setThreatLoc('');
+                    setThreatNote('');
+                    setShowThreatForm(false);
+                  } finally {
+                    setSendingThreat(false);
+                  }
+                }}
+              >
+                {sendingThreat ? '…' : 'Emitir'}
+              </button>
+            </div>
+            <div className="muted-sm" style={{ fontSize: '0.66rem' }}>
+              Shard actual: <code>{currentShard || 'Sin detectar'}</code> · Expira en 30m
+            </div>
+          </div>
+        )}
+
+        {threats.length === 0 ? (
+          <div className="muted-sm">
+            Sin hostiles reportados. Las alertas de tu mismo Shard disparan aviso EVA automático.
+          </div>
+        ) : (
+          <div className="results-list" style={{ maxHeight: 140, overflowY: 'auto' }}>
+            {threats.slice(0, 8).map((t) => {
+              const sameShard = Boolean(currentShard && t.shard && t.shard === currentShard);
+              const minsLeft = Math.max(1, Math.ceil((t.expires_at - Date.now()) / 60_000));
+              return (
+                <div
+                  key={t.id}
+                  className={`result-card row-between ${sameShard ? 'party-card-crit' : ''}`}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div className="result-name" style={{ color: '#fecaca' }}>
+                      {t.location_label}{' '}
+                      {sameShard && <span className="ghost-crit-pill">TU SHARD</span>}
+                    </div>
+                    <div className="muted-sm tabular-nums">
+                      <Server size={9} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                      {t.shard || t.system} · {t.reported_by} · {minsLeft}m
+                      {t.note ? ` · “${t.note}”` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    onClick={() => void onDeleteThreat(t.id)}
+                    title="Descartar alerta"
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Roster en vivo */}
       <div className="results-list">

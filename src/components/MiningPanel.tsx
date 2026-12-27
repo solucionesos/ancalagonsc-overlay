@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
+  Clock,
   Crosshair,
   Flame,
   Pickaxe,
+  Plus,
   Radio,
   ScanLine,
   SlidersHorizontal,
+  Trash2,
+  Users,
 } from 'lucide-react';
 import { bridgeScanMiningRs, DEFAULT_ROI } from '../services/bridge';
-import type { OverlayConfig, RoiRect, RsScanResult } from '../types';
+import type { AltarState, OverlayConfig, RefineryJob, RoiRect, RsScanResult } from '../types';
 
 interface MineralSignature {
   name: string;
@@ -119,18 +124,98 @@ const ROI_PRESETS: Array<{ label: string; roi: RoiRect }> = [
   { label: '4K', roi: { x: 2240, y: 720, width: 680, height: 440 } },
 ];
 
+const REFINERY_STATIONS = [
+  'ARC-L1 Wide Forest',
+  'ARC-L2 Lively Pathway',
+  'CRU-L1 Ambitious Dream',
+  'HUR-L1 Green Glade',
+  'HUR-L2 Faithful Dream',
+  'MIC-L1 Shallow Frontier',
+  'MIC-L2 Long Forest',
+  'Pyro — Checkmate',
+  'Pyro — Orbituary',
+  'Pyro — Ruin Station',
+  'Nyx — Levski',
+];
+
+function formatRemShort(ms: number): string {
+  if (ms <= 0) return 'LISTA';
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s % 60).padStart(2, '0')}s`;
+}
+
 interface MiningPanelProps {
   config: OverlayConfig;
+  altar: AltarState;
+  refineryJobs: RefineryJob[];
+  onCreateRefineryJob: (payload: {
+    station: string;
+    mineral: string;
+    scu: number;
+    method: string;
+    duration_mins: number;
+    is_fleet_offering: boolean;
+  }) => Promise<void>;
+  onCollectRefineryJob: (job: RefineryJob) => Promise<void>;
+  onDeleteRefineryJob: (id: string) => Promise<void>;
   onUpdateConfig: (next: OverlayConfig) => void;
 }
 
-export const MiningPanel: React.FC<MiningPanelProps> = ({ config, onUpdateConfig }) => {
+export const MiningPanel: React.FC<MiningPanelProps> = ({
+  config,
+  altar,
+  refineryJobs,
+  onCreateRefineryJob,
+  onCollectRefineryJob,
+  onDeleteRefineryJob,
+  onUpdateConfig,
+}) => {
   const [rsInput, setRsInput] = useState<string>('');
   const [scanning, setScanning] = useState(false);
   const [autoScan, setAutoScan] = useState(false);
   const [lastOcr, setLastOcr] = useState<RsScanResult | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [showRoi, setShowRoi] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [showRefForm, setShowRefForm] = useState(false);
+  const [refStation, setRefStation] = useState(REFINERY_STATIONS[0]);
+  const [refMineral, setRefMineral] = useState('Quantainium');
+  const [refScu, setRefScu] = useState('16');
+  const [refMins, setRefMins] = useState('180');
+  const [refFleet, setRefFleet] = useState(false);
+  const [savingRef, setSavingRef] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Mapa de materiales faltantes en el Altar de Blueprints
+  const altarMissingByName = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const entry of altar.entries) {
+      for (const p of entry.parts) {
+        const key = p.label.toLowerCase();
+        totals[key] = (totals[key] || 0) + p.amount * entry.quantity;
+      }
+    }
+    const missing: Array<{ key: string; rem: number }> = [];
+    for (const [key, req] of Object.entries(totals)) {
+      const have = altar.collected[key] || 0;
+      const rem = Math.max(0, req - have);
+      if (rem > 0) missing.push({ key, rem });
+    }
+    return missing;
+  }, [altar]);
+
+  const getAltarMissingForMineral = (mineralName: string): number => {
+    const low = mineralName.toLowerCase();
+    return altarMissingByName
+      .filter((m) => m.key.includes(low) || low.includes(m.key))
+      .reduce((acc, m) => acc + m.rem, 0);
+  };
 
   // Calculadora de Fractura
   const [laserId, setLaserId] = useState<string>('helix1');
@@ -343,33 +428,45 @@ export const MiningPanel: React.FC<MiningPanelProps> = ({ config, onUpdateConfig
 
         {matches.length > 0 ? (
           <div className="results-list" style={{ marginTop: 8 }}>
-            {matches.slice(0, 5).map((m) => (
-              <div key={`${m.mineral.name}-${m.count}`} className="result-card row-between">
-                <div>
-                  <div className="result-name">
-                    {m.mineral.name}{' '}
-                    <span className={`tier-badge tier-${m.mineral.tier}`}>
-                      {m.mineral.tier === 'mitico'
-                        ? 'MÍTICO'
-                        : m.mineral.tier === 'raro'
-                          ? 'RARO'
-                          : 'COMÚN'}
-                    </span>
+            {matches.slice(0, 5).map((m) => {
+              const missingInAltar = getAltarMissingForMineral(m.mineral.name);
+              return (
+                <div
+                  key={`${m.mineral.name}-${m.count}`}
+                  className="result-card row-between"
+                  style={missingInAltar > 0 ? { borderColor: 'var(--gold)' } : undefined}
+                >
+                  <div>
+                    <div className="result-name">
+                      {m.mineral.name}{' '}
+                      <span className={`tier-badge tier-${m.mineral.tier}`}>
+                        {m.mineral.tier === 'mitico'
+                          ? 'MÍTICO'
+                          : m.mineral.tier === 'raro'
+                            ? 'RARO'
+                            : 'COMÚN'}
+                      </span>
+                      {missingInAltar > 0 && (
+                        <span className="tier-badge tier-mitico" title="Requerido por tus blueprints en el Altar">
+                          ALTAR (-{missingInAltar})
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                      {m.mineral.group} · Base {m.mineral.rs} RS (Δ {m.delta})
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
-                    {m.mineral.group} · Base {m.mineral.rs} RS (Δ {m.delta})
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="result-meta tabular-nums" style={{ fontSize: '0.95rem' }}>
+                      {m.count} {m.count === 1 ? 'roca' : 'rocas'}
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
+                      Exacto: {m.expected}
+                    </div>
                   </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div className="result-meta tabular-nums" style={{ fontSize: '0.95rem' }}>
-                    {m.count} {m.count === 1 ? 'roca' : 'rocas'}
-                  </div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-                    Exacto: {m.expected}
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 8 }}>
@@ -482,6 +579,159 @@ export const MiningPanel: React.FC<MiningPanelProps> = ({ config, onUpdateConfig
             neta: {fractureStats.effectiveResPct}%
           </div>
         </div>
+      </div>
+
+      {/* ── ÓRDENES DE REFINERÍA CONECTADAS AL ALTAR ── */}
+      <div className="status-card">
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Clock size={13} /> ÓRDENES DE REFINERÍA ({refineryJobs.filter((j) => !j.collected).length})
+          </span>
+          <button
+            type="button"
+            className="btn-gold-sm"
+            onClick={() => setShowRefForm((v) => !v)}
+          >
+            <Plus size={11} /> {showRefForm ? 'Cerrar' : 'Nueva'}
+          </button>
+        </div>
+
+        {showRefForm && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+            <div className="fracture-grid">
+              <select
+                className="text-input"
+                style={{ padding: '0.3rem', fontSize: '0.74rem' }}
+                value={refStation}
+                onChange={(e) => setRefStation(e.target.value)}
+              >
+                {REFINERY_STATIONS.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                className="text-input"
+                style={{ padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
+                placeholder="Mineral (ej. Quantainium)"
+                value={refMineral}
+                onChange={(e) => setRefMineral(e.target.value)}
+              />
+              <input
+                type="number"
+                className="text-input tabular-nums"
+                style={{ padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
+                placeholder="SCU"
+                value={refScu}
+                onChange={(e) => setRefScu(e.target.value)}
+              />
+              <input
+                type="number"
+                className="text-input tabular-nums"
+                style={{ padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
+                placeholder="Minutos"
+                value={refMins}
+                onChange={(e) => setRefMins(e.target.value)}
+              />
+            </div>
+            <div className="row-between">
+              <label className="toggle-inline" style={{ fontSize: '0.72rem' }}>
+                <input
+                  type="checkbox"
+                  checked={refFleet}
+                  onChange={(e) => setRefFleet(e.target.checked)}
+                />
+                <span>Ofrenda para la Flota</span>
+              </label>
+              <button
+                type="button"
+                className="btn-gold-sm"
+                disabled={savingRef}
+                onClick={async () => {
+                  if (!refMineral.trim()) return;
+                  setSavingRef(true);
+                  try {
+                    await onCreateRefineryJob({
+                      station: refStation,
+                      mineral: refMineral.trim(),
+                      scu: Math.max(0.5, Number(refScu) || 1),
+                      method: 'Dinyx Solventation',
+                      duration_mins: Math.max(1, Number(refMins) || 60),
+                      is_fleet_offering: refFleet,
+                    });
+                    setShowRefForm(false);
+                  } finally {
+                    setSavingRef(false);
+                  }
+                }}
+              >
+                {savingRef ? 'Guardando…' : 'Registrar'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {refineryJobs.length === 0 ? (
+          <div className="muted-sm">
+            Registra tus trabajos de refinería para recibir aviso EVA al terminar y sumarlos al
+            Altar en 1 clic.
+          </div>
+        ) : (
+          <div className="results-list" style={{ maxHeight: 170, overflowY: 'auto' }}>
+            {refineryJobs.slice(0, 10).map((job) => {
+              const remMs = job.finishes_at - now;
+              const ready = !job.collected && remMs <= 0;
+              return (
+                <div
+                  key={job.id}
+                  className="result-card row-between"
+                  style={{
+                    borderColor: ready ? 'var(--ok)' : undefined,
+                    opacity: job.collected ? 0.5 : 1,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div className="result-name">
+                      {job.mineral} ({job.scu} SCU)
+                      {job.is_fleet_offering && (
+                        <span className="tier-badge tier-raro">
+                          <Users size={9} style={{ verticalAlign: 'middle', marginRight: 2 }} />
+                          FLOTA
+                        </span>
+                      )}
+                    </div>
+                    <div className="muted-sm tabular-nums">
+                      {job.station} ·{' '}
+                      <strong style={{ color: ready ? 'var(--ok)' : 'var(--gold)' }}>
+                        {job.collected ? 'Recolectada' : formatRemShort(remMs)}
+                      </strong>
+                    </div>
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                    {!job.collected && (
+                      <button
+                        type="button"
+                        className="btn-gold-sm"
+                        title="Marcar recolectada y sumar al Altar"
+                        onClick={() => void onCollectRefineryJob(job)}
+                      >
+                        <CheckCircle2 size={11} /> Altar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="mini-btn danger"
+                      title="Eliminar orden"
+                      onClick={() => void onDeleteRefineryJob(job.id)}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

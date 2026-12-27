@@ -247,6 +247,7 @@ fn record_session_progress(
     ship_name: Option<String>,
     location: Option<String>,
     shard: Option<String>,
+    uec_balance: Option<i64>,
     add_seconds: i64,
     add_dissolutions: i64,
 ) -> Result<(), String> {
@@ -255,6 +256,7 @@ fn record_session_progress(
         ship_name.as_deref(),
         location.as_deref(),
         shard.as_deref(),
+        uec_balance,
         add_seconds,
         add_dissolutions,
     )

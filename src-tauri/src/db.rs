@@ -15,6 +15,7 @@ pub struct SessionRecord {
     pub shard: String,
     pub flight_seconds: i64,
     pub dissolutions: i64,
+    pub uec_delta: i64,
 }
 
 pub struct LocalDb {
@@ -62,9 +63,17 @@ impl LocalDb {
             ",
         )
         .map_err(|e| e.to_string())?;
-        // Migración segura para bases existentes sin columna `shard`
+        // Migración segura para bases existentes sin columnas `shard`, `uec_start`, `uec_delta`
         let _ = conn.execute(
             "ALTER TABLE flight_sessions ADD COLUMN shard TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE flight_sessions ADD COLUMN uec_start INTEGER",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE flight_sessions ADD COLUMN uec_delta INTEGER NOT NULL DEFAULT 0",
             [],
         );
         Ok(Self {
@@ -114,6 +123,7 @@ impl LocalDb {
         ship_name: Option<&str>,
         location: Option<&str>,
         shard: Option<&str>,
+        uec_balance: Option<i64>,
         add_seconds: i64,
         add_dissolutions: i64,
     ) -> Result<(), String> {
@@ -123,8 +133,10 @@ impl LocalDb {
              SET ship_name = COALESCE(NULLIF(?2, ''), ship_name),
                  location = COALESCE(NULLIF(?3, ''), location),
                  shard = COALESCE(NULLIF(?4, ''), shard),
-                 flight_seconds = flight_seconds + ?5,
-                 dissolutions = dissolutions + ?6,
+                 uec_start = CASE WHEN uec_start IS NULL AND ?5 IS NOT NULL THEN ?5 ELSE uec_start END,
+                 uec_delta = CASE WHEN ?5 IS NOT NULL THEN ?5 - COALESCE(uec_start, ?5) ELSE uec_delta END,
+                 flight_seconds = flight_seconds + ?6,
+                 dissolutions = dissolutions + ?7,
                  last_updated = CURRENT_TIMESTAMP
              WHERE id = ?1",
             params![
@@ -132,6 +144,7 @@ impl LocalDb {
                 ship_name.unwrap_or(""),
                 location.unwrap_or(""),
                 shard.unwrap_or(""),
+                uec_balance,
                 add_seconds,
                 add_dissolutions
             ],
@@ -144,7 +157,7 @@ impl LocalDb {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, started_at, last_updated, ship_name, location, shard, flight_seconds, dissolutions
+                "SELECT id, started_at, last_updated, ship_name, location, shard, flight_seconds, dissolutions, COALESCE(uec_delta, 0)
                  FROM flight_sessions
                  ORDER BY id DESC
                  LIMIT ?1",
@@ -162,6 +175,7 @@ impl LocalDb {
                     shard: row.get(5)?,
                     flight_seconds: row.get(6)?,
                     dissolutions: row.get(7)?,
+                    uec_delta: row.get(8)?,
                 })
             })
             .map_err(|e| e.to_string())?;

@@ -189,6 +189,41 @@
       "Off course. Correct heading.",
       "Heading deviation detected.",
       "Adjust bearing to target."
+    ],
+    "misil_bloqueo": [
+      "Missile lock detected.",
+      "Warning: hostile missile lock.",
+      "Target lock alert."
+    ],
+    "misil_entrante": [
+      "Warning: incoming missile!",
+      "Missile inbound! Deploy countermeasures!",
+      "Incoming ordnance!"
+    ],
+    "contramedidas_bajas": [
+      "Countermeasures low.",
+      "Decoy reserves critical.",
+      "Low flares remaining."
+    ],
+    "radiacion_detectada": [
+      "Warning: ambient radiation detected.",
+      "Radiation hazard active.",
+      "Elevated radiation levels."
+    ],
+    "hidratacion_baja": [
+      "Caution: hydration critical.",
+      "Pilot hydration low.",
+      "Vital alert: low hydration."
+    ],
+    "refineria_lista": [
+      "Refinery order complete.",
+      "Refined materials ready for pickup.",
+      "Refinery job finished."
+    ],
+    "peligro_shard": [
+      "Warning: hostile activity reported in sector.",
+      "Fleet threat alert on current shard.",
+      "Caution: pirates reported nearby."
     ]
   }
 }

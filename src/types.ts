@@ -68,6 +68,18 @@ export interface TelemetrySnapshot {
   pilot_seated: boolean;
   health_pct: number;
   oxygen_pct: number;
+  hunger_pct?: number;
+  thirst_pct?: number;
+  body_temp_c?: number;
+  external_temp_c?: number;
+  radiation_rate?: number;
+  breathable_atmosphere?: boolean;
+  uec_balance?: number | null;
+  missile_alert?: 'none' | 'lock' | 'incoming';
+  under_fire?: boolean;
+  proximity_warn?: boolean;
+  decoy_count?: number | null;
+  noise_count?: number | null;
   last_error: string;
 }
 
@@ -198,6 +210,7 @@ export interface SessionRecord {
   shard: string;
   flight_seconds: number;
   dissolutions: number;
+  uec_delta: number;
 }
 
 export interface CommodityQuote {
@@ -367,4 +380,36 @@ export interface NavHudState {
   stale_qt: boolean;
   drift_m: number;
   mode: NavMode;
+}
+
+export interface RefineryJob {
+  id: string;
+  station: string;
+  mineral: string;
+  scu: number;
+  method: string;
+  duration_mins: number;
+  started_at: number;
+  finishes_at: number;
+  is_fleet_offering: boolean;
+  collected: boolean;
+  owner_id?: string;
+  owner_name?: string;
+}
+
+export type ShardThreatKind = 'pirates' | 'interdiction' | 'camped' | 'pvp';
+
+export interface ShardThreat {
+  id: string;
+  shard: string;
+  system: string;
+  location_label: string;
+  lat_deg?: number | null;
+  lon_deg?: number | null;
+  kind: ShardThreatKind;
+  note: string;
+  reported_by: string;
+  room_code?: string;
+  created_at: number;
+  expires_at: number;
 }

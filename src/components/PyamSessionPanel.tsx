@@ -24,6 +24,11 @@ interface BitacoraPanelProps {
   sessions: SessionRecord[];
 }
 
+function formatUec(val: number): string {
+  const sign = val > 0 ? '+' : '';
+  return `${sign}${Math.round(val).toLocaleString('es-ES')}`;
+}
+
 export const PyamSessionPanel: React.FC<BitacoraPanelProps> = ({
   telemetry,
   currentShard,
@@ -32,6 +37,12 @@ export const PyamSessionPanel: React.FC<BitacoraPanelProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const totalSeconds = sessions.reduce((acc, s) => acc + (s.flight_seconds || 0), 0);
   const totalDissolutions = sessions.reduce((acc, s) => acc + (s.dissolutions || 0), 0);
+  const currentSession = sessions[0];
+  const sessionUecDelta = currentSession?.uec_delta || 0;
+  const sessionUecPerHour =
+    currentSession && currentSession.flight_seconds >= 60
+      ? Math.round((sessionUecDelta / currentSession.flight_seconds) * 3600)
+      : 0;
 
   const handleCopyShard = async (shard: string, key: string) => {
     if (!shard) return;
@@ -126,6 +137,36 @@ export const PyamSessionPanel: React.FC<BitacoraPanelProps> = ({
             </strong>
           </div>
         </div>
+
+        {(telemetry.uec_balance != null || sessionUecDelta !== 0) && (
+          <div className="location-grid tabular-nums" style={{ marginTop: 6, borderTop: 'none', paddingTop: 0 }}>
+            <div>
+              <span className="loc-label">BALANCE aUEC</span>
+              <strong style={{ color: 'var(--gold)', fontSize: '0.74rem' }}>
+                {telemetry.uec_balance != null
+                  ? telemetry.uec_balance.toLocaleString('es-ES')
+                  : '--'}
+              </strong>
+            </div>
+            <div>
+              <span className="loc-label">SESIÓN</span>
+              <strong
+                style={{
+                  color: sessionUecDelta >= 0 ? 'var(--ok)' : '#fca5a5',
+                  fontSize: '0.74rem',
+                }}
+              >
+                {formatUec(sessionUecDelta)}
+              </strong>
+            </div>
+            <div>
+              <span className="loc-label">RITMO / H</span>
+              <strong style={{ color: 'var(--silver)', fontSize: '0.74rem' }}>
+                {formatUec(sessionUecPerHour)}
+              </strong>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Historial de Sesiones */}
@@ -142,7 +183,19 @@ export const PyamSessionPanel: React.FC<BitacoraPanelProps> = ({
               <div key={s.id} className="result-card">
                 <div className="result-top">
                   <span className="result-name">{s.ship_name || 'En Tierra'}</span>
-                  <span className="result-meta tabular-nums">{formatDuration(s.flight_seconds)}</span>
+                  <span className="result-meta tabular-nums">
+                    {formatDuration(s.flight_seconds)}
+                    {s.uec_delta !== 0 && (
+                      <span
+                        style={{
+                          marginLeft: 6,
+                          color: s.uec_delta > 0 ? 'var(--ok)' : '#fca5a5',
+                        }}
+                      >
+                        {formatUec(s.uec_delta)} aUEC
+                      </span>
+                    )}
+                  </span>
                 </div>
                 <div className="result-bottom">
                   <span>{s.location || 'El Vacío'}</span>

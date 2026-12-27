@@ -189,6 +189,41 @@
       "Fuera de curso. Corregir rumbo.",
       "Desviación de rumbo detectada.",
       "Ajustar rumbo al objetivo."
+    ],
+    "misil_bloqueo": [
+      "Bloqueo de misil detectado.",
+      "Alerta: fijación de misil hostil.",
+      "Advertencia de bloqueo enemigo."
+    ],
+    "misil_entrante": [
+      "¡Alerta: misil entrante!",
+      "¡Misil en camino! ¡Desplegar contramedidas!",
+      "¡Proyectil entrante!"
+    ],
+    "contramedidas_bajas": [
+      "Contramedidas bajas.",
+      "Reservas de señuelos críticas.",
+      "Pocas bengalas restantes."
+    ],
+    "radiacion_detectada": [
+      "Alerta: radiación ambiental detectada.",
+      "Peligro de radiación activo.",
+      "Niveles elevados de radiación."
+    ],
+    "hidratacion_baja": [
+      "Precaución: hidratación crítica.",
+      "Nivel de hidratación bajo.",
+      "Alerta vital: hidratación baja."
+    ],
+    "refineria_lista": [
+      "Orden de refinería completada.",
+      "Materiales refinados listos para recogida.",
+      "Trabajo de refinería finalizado."
+    ],
+    "peligro_shard": [
+      "Alerta: actividad hostil reportada en el sector.",
+      "Amenaza de flota en este servidor.",
+      "Precaución: piratas reportados en el shard."
     ]
   }
 }

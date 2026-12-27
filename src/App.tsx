@@ -38,6 +38,15 @@ import {
   syncRemoteAltar,
 } from './services/grimoireApi';
 import {
+  createRefineryJobApi,
+  deleteRefineryJobApi,
+  deleteShardThreatApi,
+  fetchRefineryJobs,
+  markRefineryJobCollectedApi,
+  publishShardThreatApi,
+  subscribeThreatsStream,
+} from './services/opsClient';
+import {
   getBodySpecs,
   solvePlanetaryRoute,
   stepDeadReckoning,
@@ -57,9 +66,12 @@ import type {
   PartyHudState,
   PartyMemberState,
   PartyMemberStatus,
+  RefineryJob,
   RouteSolution,
   SavedPoi,
   SessionRecord,
+  ShardThreat,
+  ShardThreatKind,
   SquadWaypoint,
   SquadWaypointKind,
   TelemetrySnapshot,
@@ -67,6 +79,7 @@ import type {
 
 const ALTAR_KV_KEY = 'altar_state_v1';
 const POIS_KV_KEY = 'saved_pois_v1';
+const REFINERY_KV_KEY = 'refinery_jobs_v1';
 const EMPTY_ALTAR: AltarState = { entries: [], collected: {} };
 
 const EMPTY_TELEMETRY: TelemetrySnapshot = {
@@ -165,8 +178,12 @@ export const App: React.FC = () => {
   const [partyRoom, setPartyRoom] = useState('');
   const [partyMembers, setPartyMembers] = useState<PartyMemberState[]>([]);
   const [partyWaypoints, setPartyWaypoints] = useState<SquadWaypoint[]>([]);
+  const [refineryJobs, setRefineryJobs] = useState<RefineryJob[]>([]);
+  const [threats, setThreats] = useState<ShardThreat[]>([]);
   const [beaconActive, setBeaconActive] = useState(false);
   const [beaconNote, setBeaconNote] = useState('');
+  const notifiedRefineryIdsRef = useRef<Set<string>>(new Set());
+  const partyRoomRef = useRef<string>('');
 
   const partySelfIdRef = useRef<string>(
     (() => {
@@ -201,6 +218,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     savedPoisRef.current = savedPois;
   }, [savedPois]);
+
+  useEffect(() => {
+    partyRoomRef.current = partyRoom;
+  }, [partyRoom]);
 
   useEffect(() => {
     configRef.current = config;
@@ -317,22 +338,35 @@ export const App: React.FC = () => {
     setDiscoveredPois(disc);
   }, []);
 
+  const refreshRefineryJobs = useCallback(async (baseUrl?: string, token?: string) => {
+    const url = baseUrl ?? configRef.current.grimoire_url;
+    const tok = token ?? configRef.current.grimoire_token;
+    const remote = await fetchRefineryJobs(url, tok);
+    if (remote) {
+      setRefineryJobs(remote);
+      void bridgeKvSet(REFINERY_KV_KEY, remote);
+    }
+  }, []);
+
   // Carga inicial desde SQLite + sc.ancalagongames.com
   useEffect(() => {
     void (async () => {
-      const [cfg, cachedCat, savedAltar, storedPois] = await Promise.all([
+      const [cfg, cachedCat, savedAltar, storedPois, storedRefinery] = await Promise.all([
         bridgeGetConfig(),
         readCachedCatalog(),
         bridgeKvGet<AltarState>(ALTAR_KV_KEY),
         bridgeKvGet<SavedPoi[]>(POIS_KV_KEY),
+        bridgeKvGet<RefineryJob[]>(REFINERY_KV_KEY),
       ]);
       setConfig(cfg);
       if (cachedCat) setCatalog(cachedCat);
       if (savedAltar) setAltar(savedAltar);
       if (Array.isArray(storedPois)) setSavedPois(storedPois);
+      if (Array.isArray(storedRefinery)) setRefineryJobs(storedRefinery);
       void refreshSessions();
       void refreshLocationHistory();
       void refreshPoiCatalog();
+      void refreshRefineryJobs(cfg.grimoire_url, cfg.grimoire_token);
       void handleSyncCatalog(cfg.grimoire_url, false);
 
       if (cfg.grimoire_token) {
@@ -399,6 +433,7 @@ export const App: React.FC = () => {
             shipName: telemetryRef.current.ship_name,
             location: gameLogRef.current.location,
             shard: gameLogRef.current.shard,
+            uecBalance: telemetryRef.current.uec_balance,
             addSeconds: 0,
             addDissolutions: 1,
           }).then(() => refreshSessions());
@@ -425,6 +460,7 @@ export const App: React.FC = () => {
       shipName: telemetryRef.current.ship_name,
       location: gameLog.location,
       shard: gameLog.shard,
+      uecBalance: telemetryRef.current.uec_balance,
       addSeconds: 0,
       addDissolutions: 0,
     }).then(() => refreshSessions());
@@ -439,12 +475,56 @@ export const App: React.FC = () => {
         shipName: telemetryRef.current.ship_name,
         location: gameLogRef.current.location,
         shard: gameLogRef.current.shard,
+        uecBalance: telemetryRef.current.uec_balance,
         addSeconds: 30,
         addDissolutions: 0,
       }).then(() => refreshSessions());
     }, 30_000);
     return () => window.clearInterval(id);
   }, [refreshSessions, viewMode]);
+
+  // Vigilar trabajos de refinería terminados -> alerta EVA `refineria_lista`
+  useEffect(() => {
+    if (viewMode === 'hud') return;
+    const check = () => {
+      const now = Date.now();
+      for (const job of refineryJobs) {
+        if (!job.collected && job.finishes_at <= now && !notifiedRefineryIdsRef.current.has(job.id)) {
+          notifiedRefineryIdsRef.current.add(job.id);
+          triggerNavVoice(
+            'refineria_lista',
+            `REFINERÍA LISTA: ${job.mineral} (${job.scu} SCU) en ${job.station}`,
+          );
+        }
+      }
+    };
+    check();
+    const id = window.setInterval(check, 15_000);
+    return () => window.clearInterval(id);
+  }, [refineryJobs, triggerNavVoice, viewMode]);
+
+  // Suscripción SSE a Alertas de Peligro por Shard (solo suena EVA si coincide con tu Shard o Sala)
+  useEffect(() => {
+    if (viewMode === 'hud') return;
+    const unsub = subscribeThreatsStream(config.grimoire_url, {
+      onThreats: setThreats,
+      onThreatAdded: (threat) => {
+        const myShard = gameLogRef.current.shard;
+        const myRoom = partyRoomRef.current;
+        const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
+        if (selfName && threat.reported_by === selfName) return;
+        const sameShard = Boolean(myShard && threat.shard && myShard === threat.shard);
+        const sameRoom = Boolean(myRoom && threat.room_code && myRoom === threat.room_code);
+        if (sameShard || sameRoom) {
+          triggerNavVoice(
+            'peligro_shard',
+            `PELIGRO EN SHARD: ${threat.location_label}${threat.note ? ` · ${threat.note}` : ''}`,
+          );
+        }
+      },
+    });
+    return () => unsub();
+  }, [config.grimoire_url, triggerNavVoice, viewMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -743,6 +823,113 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleCreateRefineryJob = useCallback(
+    async (payload: {
+      station: string;
+      mineral: string;
+      scu: number;
+      method: string;
+      duration_mins: number;
+      is_fleet_offering: boolean;
+    }) => {
+      const ownerName =
+        brotherRef.current?.display_name ||
+        configRef.current.party_callsign ||
+        'Hermano del Vacío';
+      const created = await createRefineryJobApi(
+        configRef.current.grimoire_url,
+        configRef.current.grimoire_token,
+        { ...payload, owner_name: ownerName },
+      );
+      if (created) {
+        await refreshRefineryJobs();
+      } else {
+        const now = Date.now();
+        const localJob: RefineryJob = {
+          id: `local-${now}`,
+          ...payload,
+          started_at: now,
+          finishes_at: now + payload.duration_mins * 60_000,
+          collected: false,
+          owner_name: ownerName,
+        };
+        setRefineryJobs((prev) => {
+          const next = [localJob, ...prev];
+          void bridgeKvSet(REFINERY_KV_KEY, next);
+          return next;
+        });
+      }
+      showCabinToast(`Orden de refinería registrada: ${payload.mineral} (${payload.scu} SCU)`);
+    },
+    [refreshRefineryJobs, showCabinToast],
+  );
+
+  const handleCollectRefineryJob = useCallback(
+    async (job: RefineryJob) => {
+      await markRefineryJobCollectedApi(
+        configRef.current.grimoire_url,
+        configRef.current.grimoire_token,
+        job.id,
+      );
+      setRefineryJobs((prev) => {
+        const next = prev.map((j) => (j.id === job.id ? { ...j, collected: true } : j));
+        void bridgeKvSet(REFINERY_KV_KEY, next);
+        return next;
+      });
+      // Sumar SCU refinados directamente al Altar si coincide con algún material
+      const key = job.mineral.trim().toLowerCase();
+      const nextCollected = {
+        ...altar.collected,
+        [key]: (altar.collected[key] || 0) + job.scu,
+      };
+      await handleChangeAltar({ ...altar, collected: nextCollected });
+      showCabinToast(`+${job.scu} SCU de ${job.mineral} sumados al Altar`);
+    },
+    [altar, showCabinToast],
+  );
+
+  const handleDeleteRefineryJob = useCallback(async (id: string) => {
+    await deleteRefineryJobApi(
+      configRef.current.grimoire_url,
+      configRef.current.grimoire_token,
+      id,
+    );
+    setRefineryJobs((prev) => {
+      const next = prev.filter((j) => j.id !== id);
+      void bridgeKvSet(REFINERY_KV_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleReportThreat = useCallback(
+    async (payload: { location_label: string; kind: ShardThreatKind; note: string }) => {
+      const fix = locationFixRef.current;
+      const author =
+        brotherRef.current?.display_name ||
+        configRef.current.party_callsign ||
+        'Centinela del Vacío';
+      const created = await publishShardThreatApi(configRef.current.grimoire_url, {
+        shard: gameLogRef.current.shard,
+        system: fix?.system || 'STANTON',
+        location_label: payload.location_label,
+        lat_deg: fix && !fix.in_space ? fix.lat_deg : null,
+        lon_deg: fix && !fix.in_space ? fix.lon_deg : null,
+        kind: payload.kind,
+        note: payload.note,
+        reported_by: author,
+        room_code: partyRoomRef.current || undefined,
+      });
+      if (created) {
+        showCabinToast(`Alerta de peligro emitida: ${payload.location_label}`);
+      }
+    },
+    [showCabinToast],
+  );
+
+  const handleDeleteThreat = useCallback(async (id: string) => {
+    await deleteShardThreatApi(configRef.current.grimoire_url, id);
+  }, []);
+
   // Sprint 2: Detección de salto Quantum Travel (incluye Spline QT orbital > 1,600 m/s)
   useEffect(() => {
     if (telemetry.in_quantum || telemetry.speed > 1_600) {
@@ -938,6 +1125,8 @@ export const App: React.FC = () => {
           partyRoom={partyRoom}
           partyMembers={partyMembers}
           partyWaypoints={partyWaypoints}
+          refineryJobs={refineryJobs}
+          threats={threats}
           partySelfId={partySelfIdRef.current}
           beaconActive={beaconActive}
           beaconNote={beaconNote}
@@ -958,6 +1147,11 @@ export const App: React.FC = () => {
           onDeletePoi={handleDeletePoi}
           onShareWaypoint={handleShareWaypoint}
           onDeleteWaypoint={handleDeleteWaypoint}
+          onCreateRefineryJob={handleCreateRefineryJob}
+          onCollectRefineryJob={handleCollectRefineryJob}
+          onDeleteRefineryJob={handleDeleteRefineryJob}
+          onReportThreat={handleReportThreat}
+          onDeleteThreat={handleDeleteThreat}
           onSubmitShowLocation={handleSubmitShowLocation}
           requestedTab={requestedTab}
           onRequestedTabHandled={() => setRequestedTab(null)}

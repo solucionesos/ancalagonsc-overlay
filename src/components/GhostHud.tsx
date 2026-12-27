@@ -115,7 +115,57 @@ export const GhostHud: React.FC<GhostHudProps> = ({
   toastText,
 }) => {
   const gpwsActive = telemetry.connected && telemetry.gpws_warning && telemetry.gpws_warning !== 'none';
-  if (!config.ghost_hud_visible && !toastText && !partyHud?.alert_text && !gpwsActive) return null;
+  const missileActive = telemetry.connected && (telemetry.missile_alert === 'incoming' || telemetry.missile_alert === 'lock');
+  const radActive = telemetry.connected && (telemetry.radiation_rate ?? 0) > 0.15;
+  const thirstCrit = telemetry.connected && (telemetry.thirst_pct ?? 100) > 0 && (telemetry.thirst_pct ?? 100) <= 20;
+  const noAtmo = telemetry.connected && !telemetry.pilot_seated && telemetry.breathable_atmosphere === false;
+  const cmLow =
+    telemetry.connected &&
+    telemetry.pilot_seated &&
+    telemetry.vehicle_type === 'spaceship' &&
+    telemetry.decoy_count != null &&
+    telemetry.decoy_count <= 4;
+
+  const urgentBanner: { cls: string; text: string } | null = gpwsActive
+    ? {
+        cls: telemetry.gpws_warning === 'pull_up' ? 'ghost-gpws-pullup' : 'ghost-gpws-warn',
+        text: `${
+          telemetry.gpws_warning === 'pull_up'
+            ? 'PULL UP'
+            : telemetry.gpws_warning === 'sink_rate'
+              ? 'SINK RATE'
+              : 'TOO LOW'
+        }${
+          telemetry.radar_altitude !== null
+            ? ` · RADAR ${Math.round(telemetry.radar_altitude)}m · ${Math.round(telemetry.vertical_speed)} m/s`
+            : ''
+        }`,
+      }
+    : missileActive
+      ? {
+          cls: telemetry.missile_alert === 'incoming' ? 'ghost-gpws-pullup' : 'ghost-gpws-warn',
+          text: `${telemetry.missile_alert === 'incoming' ? 'MISIL ENTRANTE' : 'LOCK MISIL'}${
+            telemetry.decoy_count != null ? ` · DEC ${telemetry.decoy_count}` : ''
+          }${telemetry.noise_count != null ? ` · NOI ${telemetry.noise_count}` : ''}`,
+        }
+      : radActive
+        ? {
+            cls: 'ghost-gpws-warn',
+            text: `RADIACIÓN AMBIENTAL (${(telemetry.radiation_rate ?? 0).toFixed(2)} Sv/h)`,
+          }
+        : thirstCrit
+          ? {
+              cls: 'ghost-gpws-warn',
+              text: `HIDRATACIÓN CRÍTICA (${Math.round(telemetry.thirst_pct ?? 0)}%)`,
+            }
+          : noAtmo
+            ? {
+                cls: 'ghost-gpws-warn',
+                text: `ATMÓSFERA NO RESPIRABLE · O2 ${Math.round(telemetry.oxygen_pct)}%`,
+              }
+            : null;
+
+  if (!config.ghost_hud_visible && !toastText && !partyHud?.alert_text && !urgentBanner) return null;
 
   const combatDim = config.combat_auto_fade && telemetry.in_combat && !interactive;
   const opacity = combatDim ? 0.25 : Math.min(config.overlay_opacity, 0.92);
@@ -163,6 +213,22 @@ export const GhostHud: React.FC<GhostHudProps> = ({
                 <span className="ghost-sub">H2</span>
                 <span>{Math.round(telemetry.hydrogen_fuel * 100)}%</span>
               </div>
+
+              {(telemetry.in_combat || cmLow) && telemetry.decoy_count != null && (
+                <div
+                  className="ghost-chip tabular-nums"
+                  style={{ color: cmLow ? '#fca5a5' : 'var(--gold)' }}
+                >
+                  <span className="ghost-sub">DEC</span>
+                  <span>{telemetry.decoy_count}</span>
+                  {telemetry.noise_count != null && (
+                    <>
+                      <span className="ghost-sub">NOI</span>
+                      <span>{telemetry.noise_count}</span>
+                    </>
+                  )}
+                </div>
+              )}
 
               {telemetry.ship_name && (
                 <div className="ghost-chip">
@@ -226,25 +292,12 @@ export const GhostHud: React.FC<GhostHudProps> = ({
         <CompassTape heading={telemetry.heading} navHud={navHud} />
       )}
 
-      {/* Alerta GPWS prioritaria, Baliza de Sangre o Toast litúrgico discreto */}
-      {gpwsActive ? (
-        <div
-          className={`ghost-toast ${
-            telemetry.gpws_warning === 'pull_up' ? 'ghost-gpws-pullup' : 'ghost-gpws-warn'
-          }`}
-          role="alert"
-        >
+      {/* Alerta prioritaria (GPWS, Misil, Radiación, Supervivencia), Baliza o Toast */}
+      {urgentBanner ? (
+        <div className={`ghost-toast ${urgentBanner.cls}`} role="alert">
           <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span className="tabular-nums">
-            <strong>
-              {telemetry.gpws_warning === 'pull_up'
-                ? 'PULL UP'
-                : telemetry.gpws_warning === 'sink_rate'
-                  ? 'SINK RATE'
-                  : 'TOO LOW'}
-            </strong>
-            {telemetry.radar_altitude !== null &&
-              ` · RADAR ${Math.round(telemetry.radar_altitude)}m · ${Math.round(telemetry.vertical_speed)} m/s`}
+            <strong>{urgentBanner.text}</strong>
           </span>
         </div>
       ) : (

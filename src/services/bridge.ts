@@ -120,6 +120,7 @@ export async function bridgeRecordSessionTick(payload: {
   shipName?: string;
   location?: string;
   shard?: string;
+  uecBalance?: number | null;
   addSeconds: number;
   addDissolutions: number;
 }): Promise<void> {
@@ -129,6 +130,7 @@ export async function bridgeRecordSessionTick(payload: {
     shipName: payload.shipName || null,
     location: payload.location || null,
     shard: payload.shard || null,
+    uecBalance: payload.uecBalance ?? null,
     addSeconds: payload.addSeconds,
     addDissolutions: payload.addDissolutions,
   });
