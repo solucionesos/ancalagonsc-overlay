@@ -514,6 +514,31 @@ fn return_focus_to_game(app: tauri::AppHandle) {
     focus_starcitizen_window();
 }
 
+fn apply_dock_visibility_on_main(app: &tauri::AppHandle, visible: bool) {
+    if let Some(st) = app.try_state::<AppState>() {
+        if let Ok(mut guard) = st.dock_visible.lock() {
+            *guard = visible;
+        }
+    }
+    if let Some(dock) = app.get_webview_window("dock") {
+        if visible {
+            force_foreground_window(&dock);
+        } else {
+            #[cfg(target_os = "windows")]
+            if let Ok(raw) = dock.hwnd() {
+                use windows::Win32::Foundation::HWND;
+                use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+                unsafe {
+                    let _ = ShowWindow(HWND(raw.0 as *mut _), SW_HIDE);
+                }
+            }
+            let _ = dock.hide();
+            focus_starcitizen_window();
+        }
+    }
+    let _ = app.emit("overlay:interactive", visible);
+}
+
 fn apply_dock_visibility(
     app: &tauri::AppHandle,
     state: &AppState,
@@ -522,17 +547,33 @@ fn apply_dock_visibility(
     if let Ok(mut guard) = state.dock_visible.lock() {
         *guard = visible;
     }
-    if let Some(dock) = app.get_webview_window("dock") {
-        if visible {
-            force_foreground_window(&dock);
-        } else {
-            apply_no_activate_style(&dock, false, true);
-            let _ = dock.hide();
-            focus_starcitizen_window();
-        }
-    }
-    let _ = app.emit("overlay:interactive", visible);
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        apply_dock_visibility_on_main(&app_clone, visible);
+    });
     Ok(visible)
+}
+
+fn toggle_dock_on_main(app: &tauri::AppHandle, switch_tab_if_opening: Option<&'static str>) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let currently_visible = app_clone
+            .get_webview_window("dock")
+            .and_then(|d| d.is_visible().ok())
+            .unwrap_or_else(|| {
+                app_clone
+                    .try_state::<AppState>()
+                    .and_then(|st| st.dock_visible.lock().ok().map(|g| *g))
+                    .unwrap_or(false)
+            });
+        let next = !currently_visible;
+        apply_dock_visibility_on_main(&app_clone, next);
+        if next {
+            if let Some(tab) = switch_tab_if_opening {
+                let _ = app_clone.emit("overlay:switch_tab", tab);
+            }
+        }
+    });
 }
 
 fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
@@ -716,14 +757,14 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
                 let altm = alt && !ctrl && !shift && (GetAsyncKeyState(VK_M) as u16 & 0x8000) != 0;
 
                 if toggle_now && !prev_toggle {
-                    let st = app.state::<AppState>();
-                    let next = !st.dock_visible.lock().map(|g| *g).unwrap_or(false);
-                    let _ = apply_dock_visibility(&app, &st, next);
+                    toggle_dock_on_main(&app, None);
                 }
 
                 if ghost_now && !prev_ghost {
-                    let st = app.state::<AppState>();
-                    let _ = apply_dock_visibility(&app, &st, false);
+                    let app_clone = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        apply_dock_visibility_on_main(&app_clone, false);
+                    });
                 }
 
                 if ocr_poi_now && !prev_ocr_poi {
@@ -731,25 +772,11 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
                 }
 
                 if alt2 && !prev_alt2 && !toggle_now && !ghost_now {
-                    let st = app.state::<AppState>();
-                    let currently_visible = st.dock_visible.lock().map(|g| *g).unwrap_or(false);
-                    if currently_visible {
-                        let _ = apply_dock_visibility(&app, &st, false);
-                    } else {
-                        let _ = apply_dock_visibility(&app, &st, true);
-                        let _ = app.emit("overlay:switch_tab", "campo");
-                    }
+                    toggle_dock_on_main(&app, Some("campo"));
                 }
 
                 if alt3 && !prev_alt3 && !toggle_now && !ghost_now {
-                    let st = app.state::<AppState>();
-                    let currently_visible = st.dock_visible.lock().map(|g| *g).unwrap_or(false);
-                    if currently_visible {
-                        let _ = apply_dock_visibility(&app, &st, false);
-                    } else {
-                        let _ = apply_dock_visibility(&app, &st, true);
-                        let _ = app.emit("overlay:switch_tab", "escuadra");
-                    }
+                    toggle_dock_on_main(&app, Some("escuadra"));
                 }
 
                 if altm && !prev_altm {

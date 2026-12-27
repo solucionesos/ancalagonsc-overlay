@@ -1,4 +1,6 @@
-export const CURRENT_OVERLAY_VERSION = '0.13.3';
+import pkg from '../../package.json';
+
+export const CURRENT_OVERLAY_VERSION: string = pkg.version;
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
 const RELEASES_LIST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases?per_page=5';
 
@@ -62,10 +64,19 @@ export async function checkLatestOverlayRelease(): Promise<OverlayUpdateInfo | n
     const downloadUrl =
       msiAsset?.browser_download_url || exeAsset?.browser_download_url || releaseUrl;
 
+    let runningVersion = CURRENT_OVERLAY_VERSION;
+    try {
+      const { getVersion } = await import('@tauri-apps/api/app');
+      const v = await getVersion();
+      if (v) runningVersion = v;
+    } catch {
+      // fallback a package.json en modo navegador
+    }
+
     return {
-      currentVersion: CURRENT_OVERLAY_VERSION,
+      currentVersion: runningVersion,
       latestVersion,
-      hasUpdate: isNewerVersion(latestVersion, CURRENT_OVERLAY_VERSION),
+      hasUpdate: isNewerVersion(latestVersion, runningVersion),
       downloadUrl,
       releaseUrl,
       publishedAt: data.published_at || '',
