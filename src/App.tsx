@@ -29,7 +29,6 @@ import {
   removePartyWaypoint,
   sendPartyBeacon,
   sendPartyHeartbeat,
-  subscribePartyStream,
 } from './services/partyClient';
 import {
   fetchGrimoireProfile,
@@ -44,7 +43,7 @@ import {
   fetchRefineryJobs,
   markRefineryJobCollectedApi,
   publishShardThreatApi,
-  subscribeThreatsStream,
+  subscribeLiveStream,
 } from './services/opsClient';
 import {
   getBodySpecs,
@@ -503,28 +502,7 @@ export const App: React.FC = () => {
     return () => window.clearInterval(id);
   }, [refineryJobs, triggerNavVoice, viewMode]);
 
-  // Suscripción SSE a Alertas de Peligro por Shard (solo suena EVA si coincide con tu Shard o Sala)
-  useEffect(() => {
-    if (viewMode === 'hud') return;
-    const unsub = subscribeThreatsStream(config.grimoire_url, {
-      onThreats: setThreats,
-      onThreatAdded: (threat) => {
-        const myShard = gameLogRef.current.shard;
-        const myRoom = partyRoomRef.current;
-        const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
-        if (selfName && threat.reported_by === selfName) return;
-        const sameShard = Boolean(myShard && threat.shard && myShard === threat.shard);
-        const sameRoom = Boolean(myRoom && threat.room_code && myRoom === threat.room_code);
-        if (sameShard || sameRoom) {
-          triggerNavVoice(
-            'peligro_shard',
-            `PELIGRO EN SHARD: ${threat.location_label}${threat.note ? ` · ${threat.note}` : ''}`,
-          );
-        }
-      },
-    });
-    return () => unsub();
-  }, [config.grimoire_url, triggerNavVoice, viewMode]);
+  // (El canal SSE unificado /api/live/stream se monta debajo de syncHudFromRoster)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -684,59 +662,93 @@ export const App: React.FC = () => {
       }
       const clean = roomCode.trim().toUpperCase() || 'OBLIVION-ALPHA';
       setPartyRoom(clean);
-
-      const unsub = subscribePartyStream(configRef.current.grimoire_url, clean, {
-        onConnectionChange: (ok) => {
-          setPartyConnected(ok);
-        },
-        onRoster: (rCode, list) => {
-          setPartyMembers(list);
-          syncHudFromRoster(true, rCode, list);
-        },
-        onWaypoints: (_rCode, list) => {
-          setPartyWaypoints(list);
-        },
-        onWaypointAdded: (_rCode, wp) => {
-          const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
-          if (wp.source === 'overlay' && selfName && wp.created_by === selfName) return;
-          showCabinToast(
-            `${wp.source === 'web' ? 'NEXO ESTELAR' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
-          );
-          if (configRef.current.voice_enabled) {
-            void bridgeTestVoice(
-              'ubicacion_registrada',
-              configRef.current.voice_pack,
-              configRef.current.voice_pack === 'eva_es' ? 'Coordenadas fijadas.' : 'Coordinates locked.',
-            );
-          }
-        },
-        onRescueAlert: (_rCode, member) => {
-          if (member.id === partySelfIdRef.current) return;
-          const now = Date.now();
-          const last = lastAlertMapRef.current[member.id] || 0;
-          if (now - last < 15_000) return;
-          lastAlertMapRef.current[member.id] = now;
-
-          const loc = configRef.current.streamer_opsec_mode
-            ? ''
-            : member.location
-              ? ` en ${member.location}`
-              : '';
-          showCabinToast(`VIGILIA DE LA SANGRE VIVA: ${member.name} solicita auxilio${loc}`);
-          if (configRef.current.voice_enabled) {
-            void bridgeTestVoice(
-              'hermano_caido',
-              configRef.current.voice_pack,
-              `Alerta médica. El hermano ${member.name} roza la disolución${loc}.`,
-            );
-          }
-        },
-      });
-      partyUnsubRef.current = unsub;
       void sendPartyHeartbeat(configRef.current.grimoire_url, clean, buildSelfPartyMember());
     },
-    [buildSelfPartyMember, showCabinToast, syncHudFromRoster],
+    [buildSelfPartyMember],
   );
+
+  // Canal SSE unificado (`/api/live/stream`) con reconexión exponencial:
+  // multiplexa Escuadra (roster, waypoints, rescue_alert) + Amenazas por Shard + Refinerías en 1 sola conexión
+  useEffect(() => {
+    if (viewMode === 'hud') return;
+    const unsub = subscribeLiveStream(config.grimoire_url, partyRoom || null, {
+      onConnectionChange: (ok) => {
+        if (partyRoom) setPartyConnected(ok);
+      },
+      onRoster: (rCode, list) => {
+        if (!partyRoom) return;
+        setPartyMembers(list);
+        syncHudFromRoster(true, rCode, list);
+      },
+      onWaypoints: (_rCode, list) => {
+        if (!partyRoom) return;
+        setPartyWaypoints(list);
+      },
+      onWaypointAdded: (_rCode, wp) => {
+        if (!partyRoom) return;
+        const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
+        if (wp.source === 'overlay' && selfName && wp.created_by === selfName) return;
+        showCabinToast(
+          `${wp.source === 'web' ? 'NEXO ESTELAR' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
+        );
+        if (configRef.current.voice_enabled) {
+          void bridgeTestVoice(
+            'ubicacion_registrada',
+            configRef.current.voice_pack,
+            configRef.current.voice_pack === 'eva_es' ? 'Coordenadas fijadas.' : 'Coordinates locked.',
+          );
+        }
+      },
+      onRescueAlert: (_rCode, member) => {
+        if (!partyRoom || member.id === partySelfIdRef.current) return;
+        const now = Date.now();
+        const last = lastAlertMapRef.current[member.id] || 0;
+        if (now - last < 15_000) return;
+        lastAlertMapRef.current[member.id] = now;
+
+        const loc = configRef.current.streamer_opsec_mode
+          ? ''
+          : member.location
+            ? ` en ${member.location}`
+            : '';
+        showCabinToast(`VIGILIA DE LA SANGRE VIVA: ${member.name} solicita auxilio${loc}`);
+        if (configRef.current.voice_enabled) {
+          void bridgeTestVoice(
+            'hermano_caido',
+            configRef.current.voice_pack,
+            `Alerta médica. El hermano ${member.name} roza la disolución${loc}.`,
+          );
+        }
+      },
+      onThreats: setThreats,
+      onThreatAdded: (threat) => {
+        const myShard = gameLogRef.current.shard;
+        const myRoom = partyRoomRef.current;
+        const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
+        if (selfName && threat.reported_by === selfName) return;
+        const sameShard = Boolean(myShard && threat.shard && myShard === threat.shard);
+        const sameRoom = Boolean(myRoom && threat.room_code && myRoom === threat.room_code);
+        if (sameShard || sameRoom) {
+          triggerNavVoice(
+            'peligro_shard',
+            `PELIGRO EN SHARD: ${threat.location_label}${threat.note ? ` · ${threat.note}` : ''}`,
+          );
+        }
+      },
+      onRefineryUpdated: () => {
+        void refreshRefineryJobs();
+      },
+    });
+    return () => unsub();
+  }, [
+    config.grimoire_url,
+    partyRoom,
+    refreshRefineryJobs,
+    showCabinToast,
+    syncHudFromRoster,
+    triggerNavVoice,
+    viewMode,
+  ]);
 
   useEffect(() => {
     if (!partyRoom || viewMode === 'hud') return;

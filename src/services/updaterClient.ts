@@ -1,4 +1,4 @@
-export const CURRENT_OVERLAY_VERSION = '0.12.0';
+export const CURRENT_OVERLAY_VERSION = '0.13.0';
 const RELEASES_API_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
 
 export interface OverlayUpdateInfo {

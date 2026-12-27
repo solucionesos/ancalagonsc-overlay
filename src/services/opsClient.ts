@@ -1,4 +1,10 @@
-import type { RefineryJob, ShardThreat, ShardThreatKind } from '../types';
+import type {
+  PartyMemberState,
+  RefineryJob,
+  ShardThreat,
+  ShardThreatKind,
+  SquadWaypoint,
+} from '../types';
 
 function cleanBase(url: string): string {
   return (url || 'https://sc.ancalagongames.com').replace(/\/+$/, '');
@@ -120,35 +126,135 @@ export async function deleteShardThreatApi(baseUrl: string, id: string): Promise
   }
 }
 
-export function subscribeThreatsStream(
+export interface LiveStreamHandlers {
+  onConnectionChange?: (connected: boolean) => void;
+  onRoster?: (room: string, members: PartyMemberState[]) => void;
+  onWaypoints?: (room: string, waypoints: SquadWaypoint[]) => void;
+  onWaypointAdded?: (room: string, waypoint: SquadWaypoint) => void;
+  onRescueAlert?: (room: string, member: PartyMemberState) => void;
+  onThreats?: (list: ShardThreat[]) => void;
+  onThreatAdded?: (threat: ShardThreat) => void;
+  onRefineryUpdated?: () => void;
+}
+
+/**
+ * Canal SSE unificado (`/api/live/stream`) con reconexión exponencial (1s -> 2s -> 4s -> 8s -> 15s).
+ * Multiplexa Escuadra, Waypoints, Alertas de Peligro por Shard y Refinerías en 1 sola conexión HTTP.
+ */
+export function subscribeLiveStream(
   baseUrl: string,
-  handlers: {
-    onThreats: (list: ShardThreat[]) => void;
-    onThreatAdded: (threat: ShardThreat) => void;
-  },
+  room: string | null,
+  handlers: LiveStreamHandlers,
 ): () => void {
-  const url = `${cleanBase(baseUrl)}/api/threats/stream`;
-  const es = new EventSource(url);
+  const qs = room ? `?room=${encodeURIComponent(room)}` : '';
+  const url = `${cleanBase(baseUrl)}/api/live/stream${qs}`;
+  let es: EventSource | null = null;
+  let closed = false;
+  let retryTimer: number | null = null;
+  let attempt = 0;
 
-  es.addEventListener('threats', (ev) => {
-    try {
-      const parsed = JSON.parse((ev as MessageEvent).data) as { threats?: ShardThreat[] };
-      if (Array.isArray(parsed.threats)) handlers.onThreats(parsed.threats);
-    } catch {
-      // Ignorar
-    }
-  });
+  const connect = () => {
+    if (closed) return;
+    es = new EventSource(url);
 
-  es.addEventListener('threat_added', (ev) => {
-    try {
-      const parsed = JSON.parse((ev as MessageEvent).data) as { threat?: ShardThreat };
-      if (parsed.threat) handlers.onThreatAdded(parsed.threat);
-    } catch {
-      // Ignorar
-    }
-  });
+    es.onopen = () => {
+      attempt = 0;
+      handlers.onConnectionChange?.(true);
+    };
+
+    es.onerror = () => {
+      handlers.onConnectionChange?.(false);
+      if (es) {
+        es.close();
+        es = null;
+      }
+      if (closed) return;
+      const delayMs = Math.min(15_000, 1000 * Math.pow(2, attempt));
+      attempt = Math.min(attempt + 1, 5);
+      retryTimer = window.setTimeout(connect, delayMs);
+    };
+
+    es.addEventListener('roster', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as {
+          room: string;
+          members: PartyMemberState[];
+        };
+        handlers.onConnectionChange?.(true);
+        handlers.onRoster?.(d.room, Array.isArray(d.members) ? d.members : []);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('waypoints', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as {
+          room: string;
+          waypoints: SquadWaypoint[];
+        };
+        handlers.onWaypoints?.(d.room, Array.isArray(d.waypoints) ? d.waypoints : []);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('waypoint_added', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as {
+          room: string;
+          waypoint: SquadWaypoint;
+        };
+        if (d.waypoint) handlers.onWaypointAdded?.(d.room, d.waypoint);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('rescue_alert', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as {
+          room: string;
+          member: PartyMemberState;
+        };
+        if (d.member) handlers.onRescueAlert?.(d.room, d.member);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('threats', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as { threats?: ShardThreat[] };
+        if (Array.isArray(d.threats)) handlers.onThreats?.(d.threats);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('threat_added', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as { threat?: ShardThreat };
+        if (d.threat) handlers.onThreatAdded?.(d.threat);
+      } catch {
+        // Ignorar
+      }
+    });
+
+    es.addEventListener('refinery_updated', () => {
+      handlers.onRefineryUpdated?.();
+    });
+  };
+
+  connect();
 
   return () => {
-    es.close();
+    closed = true;
+    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    if (es) {
+      es.close();
+      es = null;
+    }
+    handlers.onConnectionChange?.(false);
   };
 }

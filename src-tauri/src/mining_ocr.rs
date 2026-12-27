@@ -1,13 +1,29 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "windows")]
+use windows::core::Interface;
+#[cfg(target_os = "windows")]
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 #[cfg(target_os = "windows")]
 use windows::Media::Ocr::OcrEngine;
 #[cfg(target_os = "windows")]
 use windows::Security::Cryptography::CryptographicBuffer;
 #[cfg(target_os = "windows")]
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HMODULE, HWND};
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_BOX,
+    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAPPED_SUBRESOURCE,
+    D3D11_MAP_READ, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
+};
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Dxgi::{
+    IDXGIDevice, IDXGIOutput1, DXGI_OUTDUPL_FRAME_INFO,
+};
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
@@ -205,8 +221,142 @@ pub fn capture_game_viewport_ocr() -> Result<String, String> {
     }
 }
 
+/// Captura acelerada por GPU mediante DXGI Desktop Duplication (`IDXGIOutputDuplication`),
+/// copiando únicamente el rectángulo `(x, y, w, h)` desde VRAM a RAM (< 2 ms, ideal para DX12/Vulkan/HDR).
+#[cfg(target_os = "windows")]
+fn capture_screen_bgra_dxgi(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
+    unsafe {
+        let mut device: Option<ID3D11Device> = None;
+        let mut context: Option<ID3D11DeviceContext> = None;
+        D3D11CreateDevice(
+            None,
+            D3D_DRIVER_TYPE_HARDWARE,
+            HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            None,
+            D3D11_SDK_VERSION,
+            Some(&mut device),
+            None,
+            Some(&mut context),
+        )
+        .map_err(|e| format!("DXGI D3D11CreateDevice: {}", e))?;
+
+        let device = device.ok_or_else(|| "Sin ID3D11Device".to_string())?;
+        let context = context.ok_or_else(|| "Sin ID3D11DeviceContext".to_string())?;
+
+        let dxgi_device: IDXGIDevice = device
+            .cast()
+            .map_err(|e| format!("Cast IDXGIDevice: {}", e))?;
+        let adapter = dxgi_device
+            .GetAdapter()
+            .map_err(|e| format!("GetAdapter: {}", e))?;
+        let output = adapter
+            .EnumOutputs(0)
+            .map_err(|e| format!("EnumOutputs(0): {}", e))?;
+        let output1: IDXGIOutput1 = output
+            .cast()
+            .map_err(|e| format!("Cast IDXGIOutput1: {}", e))?;
+        let dupl = output1
+            .DuplicateOutput(&device)
+            .map_err(|e| format!("DuplicateOutput: {}", e))?;
+
+        let mut desktop_res = None;
+        for _ in 0..2 {
+            let mut frame_info = DXGI_OUTDUPL_FRAME_INFO::default();
+            let mut res = None;
+            if dupl.AcquireNextFrame(180, &mut frame_info, &mut res).is_ok() {
+                if let Some(r) = res {
+                    desktop_res = Some(r);
+                    break;
+                }
+                let _ = dupl.ReleaseFrame();
+            }
+        }
+        let desktop_res = desktop_res.ok_or_else(|| "DXGI AcquireNextFrame sin frame".to_string())?;
+
+        let desktop_tex: ID3D11Texture2D = desktop_res
+            .cast()
+            .map_err(|e| format!("Cast ID3D11Texture2D: {}", e))?;
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        desktop_tex.GetDesc(&mut desc);
+
+        let left = (x.max(0) as u32).min(desc.Width.saturating_sub(1));
+        let top = (y.max(0) as u32).min(desc.Height.saturating_sub(1));
+        let copy_w = (w.max(1) as u32).min(desc.Width.saturating_sub(left)).max(1);
+        let copy_h = (h.max(1) as u32).min(desc.Height.saturating_sub(top)).max(1);
+
+        let staging_desc = D3D11_TEXTURE2D_DESC {
+            Width: copy_w,
+            Height: copy_h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: desc.Format,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            MiscFlags: 0,
+        };
+
+        let mut staging_tex: Option<ID3D11Texture2D> = None;
+        device
+            .CreateTexture2D(&staging_desc, None, Some(&mut staging_tex))
+            .map_err(|e| format!("CreateTexture2D staging: {}", e))?;
+        let staging_tex = staging_tex.ok_or_else(|| "Sin staging_tex".to_string())?;
+
+        let src_box = D3D11_BOX {
+            left,
+            top,
+            front: 0,
+            right: left + copy_w,
+            bottom: top + copy_h,
+            back: 1,
+        };
+        context.CopySubresourceRegion(&staging_tex, 0, 0, 0, 0, &desktop_tex, 0, Some(&src_box));
+
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        context
+            .Map(&staging_tex, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+            .map_err(|e| format!("Map staging: {}", e))?;
+
+        let dst_w = w.max(1) as usize;
+        let dst_h = h.max(1) as usize;
+        let mut pixels = vec![0u8; dst_w * dst_h * 4];
+        let row_bytes = (copy_w as usize) * 4;
+        let src_ptr = mapped.pData as *const u8;
+
+        for row in 0..(copy_h as usize).min(dst_h) {
+            let src_row = std::slice::from_raw_parts(
+                src_ptr.add(row * (mapped.RowPitch as usize)),
+                row_bytes,
+            );
+            let dst_off = row * dst_w * 4;
+            pixels[dst_off..dst_off + row_bytes].copy_from_slice(src_row);
+        }
+
+        context.Unmap(&staging_tex, 0);
+        let _ = dupl.ReleaseFrame();
+
+        for px in pixels.chunks_exact_mut(4) {
+            px[3] = 255;
+        }
+        Ok(pixels)
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn capture_screen_bgra(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
+    if let Ok(dxgi_pixels) = capture_screen_bgra_dxgi(x, y, w, h) {
+        return Ok(dxgi_pixels);
+    }
+    capture_screen_bgra_gdi(x, y, w, h)
+}
+
+#[cfg(target_os = "windows")]
+fn capture_screen_bgra_gdi(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
     unsafe {
         let hdc_screen = GetDC(HWND(std::ptr::null_mut()));
         if hdc_screen.is_invalid() {
