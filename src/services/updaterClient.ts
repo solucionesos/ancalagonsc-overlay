@@ -1,4 +1,4 @@
-export const CURRENT_OVERLAY_VERSION = '0.13.2';
+export const CURRENT_OVERLAY_VERSION = '0.13.3';
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
 const RELEASES_LIST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases?per_page=5';
 

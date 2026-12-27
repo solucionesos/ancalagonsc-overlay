@@ -671,10 +671,12 @@ export const App: React.FC = () => {
   );
 
   // Canal SSE unificado (`/api/live/stream`) con reconexión exponencial:
-  // multiplexa Escuadra (roster, waypoints, rescue_alert) + Amenazas por Shard + Refinerías en 1 sola conexión
+  // multiplexa Escuadra (roster, waypoints, rescue_alert) + Amenazas por Shard + Refinerías en 1 sola conexión.
+  // Siempre escucha `partyRoom || config.party_room || 'OBLIVION-ALPHA'` para recibir Waypoints del Nexo Estelar incluso sin unirse manualmente a la Escuadra.
+  const effectiveLiveRoom = (partyRoom || config.party_room || 'OBLIVION-ALPHA').trim().toUpperCase();
   useEffect(() => {
     if (viewMode === 'hud') return;
-    const unsub = subscribeLiveStream(config.grimoire_url, partyRoom || null, {
+    const unsub = subscribeLiveStream(config.grimoire_url, effectiveLiveRoom, {
       onConnectionChange: (ok) => {
         if (partyRoom) setPartyConnected(ok);
       },
@@ -684,15 +686,29 @@ export const App: React.FC = () => {
         syncHudFromRoster(true, rCode, list);
       },
       onWaypoints: (_rCode, list) => {
-        if (!partyRoom) return;
         setPartyWaypoints(list);
       },
       onWaypointAdded: (_rCode, wp) => {
-        if (!partyRoom) return;
         const selfName = brotherRef.current?.display_name || configRef.current.party_callsign || '';
         if (wp.source === 'overlay' && selfName && wp.created_by === selfName) return;
+
+        // Si viene del Nexo Estelar Web, activar automáticamente como destino en la Brújula HUD
+        if (wp.source === 'web') {
+          const specs = getBodySpecs(wp.body_name, wp.om_km);
+          setNavTarget({
+            label: wp.label,
+            bodyName: wp.body_name,
+            system: wp.system,
+            latDeg: wp.lat_deg,
+            lonDeg: wp.lon_deg,
+            altM: wp.alt_m || 0,
+            scar: wp.scar || 'WPT',
+            omKm: wp.om_km ?? specs.omKm,
+          });
+        }
+
         showCabinToast(
-          `${wp.source === 'web' ? 'NEXO ESTELAR' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
+          `${wp.source === 'web' ? 'NEXO ESTELAR → RUMBO FIJADO' : 'WAYPOINT ESCUADRA'}: ${wp.label} · ${wp.body_name}`,
         );
         if (configRef.current.voice_enabled) {
           void bridgeTestVoice(
@@ -745,6 +761,7 @@ export const App: React.FC = () => {
     return () => unsub();
   }, [
     config.grimoire_url,
+    effectiveLiveRoom,
     partyRoom,
     refreshRefineryJobs,
     showCabinToast,
