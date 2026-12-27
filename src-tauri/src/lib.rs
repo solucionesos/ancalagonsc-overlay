@@ -368,12 +368,12 @@ pub(crate) fn focus_starcitizen_window() {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::{BOOL, CloseHandle, HWND, LPARAM, MAX_PATH};
     use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION,
+        AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-        SetForegroundWindow,
+        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
+        IsWindowVisible, SetForegroundWindow,
     };
 
     unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -413,8 +413,28 @@ pub(crate) fn focus_starcitizen_window() {
         let _ = EnumWindows(Some(enum_proc), LPARAM(&mut found_raw as *mut isize as isize));
         if found_raw != 0 {
             let sc_hwnd = HWND(found_raw as *mut _);
+            let fg_hwnd = GetForegroundWindow();
+            let cur_tid = GetCurrentThreadId();
+            let fg_tid = if !fg_hwnd.0.is_null() {
+                GetWindowThreadProcessId(fg_hwnd, None)
+            } else {
+                0
+            };
+            let sc_tid = GetWindowThreadProcessId(sc_hwnd, None);
+            if fg_tid != 0 && fg_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, fg_tid, true);
+            }
+            if sc_tid != 0 && sc_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, sc_tid, true);
+            }
             let _ = SetForegroundWindow(sc_hwnd);
             let _ = BringWindowToTop(sc_hwnd);
+            if sc_tid != 0 && sc_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, sc_tid, false);
+            }
+            if fg_tid != 0 && fg_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, fg_tid, false);
+            }
         }
     }
 }
@@ -422,11 +442,67 @@ pub(crate) fn focus_starcitizen_window() {
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn focus_starcitizen_window() {}
 
+#[cfg(target_os = "windows")]
+fn force_foreground_window(win: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
+        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOW,
+    };
+
+    apply_no_activate_style(win, false, false);
+    if let Ok(raw) = win.hwnd() {
+        let hwnd = HWND(raw.0 as *mut _);
+        unsafe {
+            let fg_hwnd = GetForegroundWindow();
+            let cur_tid = GetCurrentThreadId();
+            let fg_tid = if !fg_hwnd.0.is_null() {
+                GetWindowThreadProcessId(fg_hwnd, None)
+            } else {
+                0
+            };
+            let win_tid = GetWindowThreadProcessId(hwnd, None);
+            if fg_tid != 0 && fg_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, fg_tid, true);
+            }
+            if win_tid != 0 && win_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, win_tid, true);
+            }
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+            );
+            let _ = SetForegroundWindow(hwnd);
+            let _ = BringWindowToTop(hwnd);
+            if win_tid != 0 && win_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, win_tid, false);
+            }
+            if fg_tid != 0 && fg_tid != cur_tid {
+                let _ = AttachThreadInput(cur_tid, fg_tid, false);
+            }
+        }
+    }
+    let _ = win.set_focus();
+}
+
+#[cfg(not(target_os = "windows"))]
+fn force_foreground_window(win: &tauri::WebviewWindow) {
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_focus();
+}
+
 #[tauri::command]
 fn focus_dock_window(app: tauri::AppHandle) {
     if let Some(dock) = app.get_webview_window("dock") {
-        apply_no_activate_style(&dock, false, false);
-        let _ = dock.set_focus();
+        force_foreground_window(&dock);
     }
 }
 
@@ -448,7 +524,7 @@ fn apply_dock_visibility(
     }
     if let Some(dock) = app.get_webview_window("dock") {
         if visible {
-            show_window_no_activate(&dock, false);
+            force_foreground_window(&dock);
         } else {
             apply_no_activate_style(&dock, false, true);
             let _ = dock.hide();
@@ -482,7 +558,7 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
             show_window_no_activate(&hud, true);
         }
 
-        // Dock lateral derecho: SOLO cubre 440px a la derecha y nace sin robar foco (WS_EX_NOACTIVATE)
+        // Dock lateral derecho: SOLO cubre 440px a la derecha; interactivo cuando está visible
         if let Some(dock) = app.get_webview_window("dock") {
             let dock_w = 440u32.min(m_size.width.saturating_sub(40));
             let dock_h = ((m_size.height as f32) * 0.86) as u32;
@@ -490,11 +566,13 @@ fn position_windows(app: &tauri::AppHandle, start_hidden: bool) {
             let dock_y = m_pos.y + 52;
             let _ = dock.set_size(PhysicalSize::new(dock_w, dock_h));
             let _ = dock.set_position(PhysicalPosition::new(dock_x, dock_y));
-            apply_no_activate_style(&dock, false, true);
             if start_hidden {
+                apply_no_activate_style(&dock, false, true);
                 let _ = dock.hide();
             } else {
-                show_window_no_activate(&dock, false);
+                apply_no_activate_style(&dock, false, false);
+                let _ = dock.show();
+                let _ = dock.set_always_on_top(true);
             }
         }
     }
@@ -652,16 +730,26 @@ fn start_win32_hotkey_poller(app: tauri::AppHandle, config: Arc<Mutex<OverlayCon
                     let _ = app.emit("overlay:trigger_ocr_poi", true);
                 }
 
-                if alt2 && !prev_alt2 {
+                if alt2 && !prev_alt2 && !toggle_now && !ghost_now {
                     let st = app.state::<AppState>();
-                    let _ = apply_dock_visibility(&app, &st, true);
-                    let _ = app.emit("overlay:switch_tab", "campo");
+                    let currently_visible = st.dock_visible.lock().map(|g| *g).unwrap_or(false);
+                    if currently_visible {
+                        let _ = apply_dock_visibility(&app, &st, false);
+                    } else {
+                        let _ = apply_dock_visibility(&app, &st, true);
+                        let _ = app.emit("overlay:switch_tab", "campo");
+                    }
                 }
 
-                if alt3 && !prev_alt3 {
+                if alt3 && !prev_alt3 && !toggle_now && !ghost_now {
                     let st = app.state::<AppState>();
-                    let _ = apply_dock_visibility(&app, &st, true);
-                    let _ = app.emit("overlay:switch_tab", "escuadra");
+                    let currently_visible = st.dock_visible.lock().map(|g| *g).unwrap_or(false);
+                    if currently_visible {
+                        let _ = apply_dock_visibility(&app, &st, false);
+                    } else {
+                        let _ = apply_dock_visibility(&app, &st, true);
+                        let _ = app.emit("overlay:switch_tab", "escuadra");
+                    }
                 }
 
                 if altm && !prev_altm {
