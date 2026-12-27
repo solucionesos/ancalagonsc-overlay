@@ -13,6 +13,7 @@ use audio::CabinAudioEngine;
 use autostart::{start_sc_process_watcher, sync_windows_autostart};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
+use gamelog::GameLogState;
 use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanResult};
 use poi::{
     custom_pois_path, import_scunpacked_starmap_json, match_pois_from_ocr_text, merged_poi_catalog,
@@ -39,6 +40,7 @@ struct AppState {
     dock_visible: Mutex<bool>,
     last_fix: Arc<Mutex<Option<LocationFix>>>,
     discovered_pois: Arc<Mutex<Vec<CatalogPoi>>>,
+    gamelog_state: Arc<Mutex<GameLogState>>,
 }
 
 #[tauri::command]
@@ -193,6 +195,15 @@ fn get_poi_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, String
 fn get_discovered_pois(state: State<'_, AppState>) -> Result<Vec<CatalogPoi>, String> {
     state
         .discovered_pois
+        .lock()
+        .map(|g| g.clone())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_gamelog_state(state: State<'_, AppState>) -> Result<GameLogState, String> {
+    state
+        .gamelog_state
         .lock()
         .map(|g| g.clone())
         .map_err(|e| e.to_string())
@@ -550,6 +561,7 @@ pub fn run() {
                 .and_then(|mut v| v.pop());
             let last_fix_arc = Arc::new(Mutex::new(initial_last_fix));
             let discovered_pois_arc = Arc::new(Mutex::new(Vec::<CatalogPoi>::new()));
+            let gamelog_state_arc = Arc::new(Mutex::new(GameLogState::default()));
 
             let app_state = AppState {
                 config: Arc::clone(&initial_cfg),
@@ -559,6 +571,7 @@ pub fn run() {
                 dock_visible: Mutex::new(!watch_sc_mode),
                 last_fix: Arc::clone(&last_fix_arc),
                 discovered_pois: Arc::clone(&discovered_pois_arc),
+                gamelog_state: Arc::clone(&gamelog_state_arc),
             };
             app.manage(app_state);
 
@@ -618,6 +631,7 @@ pub fn run() {
                 Arc::clone(&audio_engine),
                 Arc::clone(&discovered_pois_arc),
                 Arc::clone(&last_fix_arc),
+                Arc::clone(&gamelog_state_arc),
             );
             clipboard::start_clipboard_listener(
                 handle,
@@ -646,6 +660,7 @@ pub fn run() {
             get_location_history,
             get_poi_catalog,
             get_discovered_pois,
+            get_gamelog_state,
             get_custom_pois_path,
             import_scunpacked_starmap,
             get_target_solar,

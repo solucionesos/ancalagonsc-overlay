@@ -7,6 +7,7 @@ import {
   bridgeEmitPartyHudState,
   bridgeGetConfig,
   bridgeGetDiscoveredPois,
+  bridgeGetGameLogState,
   bridgeGetLastLocationFix,
   bridgeGetLocationHistory,
   bridgeGetPoiCatalog,
@@ -350,18 +351,20 @@ export const App: React.FC = () => {
   // Carga inicial desde SQLite + sc.ancalagongames.com
   useEffect(() => {
     void (async () => {
-      const [cfg, cachedCat, savedAltar, storedPois, storedRefinery] = await Promise.all([
+      const [cfg, cachedCat, savedAltar, storedPois, storedRefinery, initGameLog] = await Promise.all([
         bridgeGetConfig(),
         readCachedCatalog(),
         bridgeKvGet<AltarState>(ALTAR_KV_KEY),
         bridgeKvGet<SavedPoi[]>(POIS_KV_KEY),
         bridgeKvGet<RefineryJob[]>(REFINERY_KV_KEY),
+        bridgeGetGameLogState(),
       ]);
       setConfig(cfg);
       if (cachedCat) setCatalog(cachedCat);
       if (savedAltar) setAltar(savedAltar);
       if (Array.isArray(storedPois)) setSavedPois(storedPois);
       if (Array.isArray(storedRefinery)) setRefineryJobs(storedRefinery);
+      if (initGameLog) setGameLog(initGameLog);
       void refreshSessions();
       void refreshLocationHistory();
       void refreshPoiCatalog();

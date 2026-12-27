@@ -85,7 +85,7 @@ jobs:
             *(Pendiente de activar secretos de SignPath Foundation para firma digital automática).*
 
             *IN NOMINI OBLIVIONIS.*
-          draft: true
+          draft: false
           prerelease: false
           files: |
             dist-installers/*.exe

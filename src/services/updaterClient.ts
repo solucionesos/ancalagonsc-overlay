@@ -1,5 +1,6 @@
-export const CURRENT_OVERLAY_VERSION = '0.13.0';
-const RELEASES_API_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
+export const CURRENT_OVERLAY_VERSION = '0.13.1';
+const RELEASES_LATEST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
+const RELEASES_LIST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases?per_page=5';
 
 export interface OverlayUpdateInfo {
   currentVersion: string;
@@ -26,16 +27,30 @@ function isNewerVersion(latest: string, current: string): boolean {
 
 export async function checkLatestOverlayRelease(): Promise<OverlayUpdateInfo | null> {
   try {
-    const res = await fetch(RELEASES_API_URL, {
-      headers: { Accept: 'application/vnd.github+json' },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
+    let data: {
       tag_name?: string;
       html_url?: string;
       published_at?: string;
       assets?: Array<{ name?: string; browser_download_url?: string }>;
-    };
+    } | null = null;
+
+    const res = await fetch(RELEASES_LATEST_URL, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (res.ok) {
+      data = await res.json();
+    } else {
+      const listRes = await fetch(RELEASES_LIST_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (listRes.ok) {
+        const list = (await listRes.json()) as Array<NonNullable<typeof data>>;
+        if (Array.isArray(list) && list.length > 0) {
+          data = list[0];
+        }
+      }
+    }
+    if (!data) return null;
     const tag = String(data.tag_name || '').trim();
     if (!tag) return null;
     const latestVersion = tag.replace(/^v/i, '');

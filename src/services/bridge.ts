@@ -233,6 +233,14 @@ export async function bridgeGetDiscoveredPois(): Promise<CatalogPoi[]> {
   return [];
 }
 
+export async function bridgeGetGameLogState(): Promise<GameLogState | null> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<GameLogState>('get_gamelog_state');
+  }
+  return null;
+}
+
 export async function bridgeGetCustomPoisPath(): Promise<string> {
   if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core');

@@ -206,6 +206,7 @@ pub fn start_gamelog_watcher(
     audio: Arc<CabinAudioEngine>,
     discovered_pois: Arc<Mutex<Vec<CatalogPoi>>>,
     last_fix: Arc<Mutex<Option<LocationFix>>>,
+    shared_state: Arc<Mutex<GameLogState>>,
 ) {
     tauri::async_runtime::spawn(async move {
         let re_pub_shard = Regex::new(r"(?i)\b((?:pub|ptu|eptu)_[a-z0-9]{3,8}_[0-9]{4,}_[0-9]{1,5})\b").unwrap();
@@ -255,10 +256,16 @@ pub fn start_gamelog_watcher(
                         &re_shard,
                         &re_location,
                     );
+                    if let Ok(mut g) = shared_state.lock() {
+                        *g = state.clone();
+                    }
                     let _ = app.emit("gamelog:state", &state);
                 } else {
                     state.log_found = false;
                     state.log_path.clear();
+                    if let Ok(mut g) = shared_state.lock() {
+                        *g = state.clone();
+                    }
                     let _ = app.emit("gamelog:state", &state);
                 }
             }
@@ -283,11 +290,17 @@ pub fn start_gamelog_watcher(
                                     if let Some(sh) = extract_shard_from_line(&line, &re_pub_shard, &re_shard) {
                                         if state.shard != sh {
                                             state.shard = sh;
+                                            if let Ok(mut g) = shared_state.lock() {
+                                                *g = state.clone();
+                                            }
                                             let _ = app.emit("gamelog:state", &state);
                                         }
                                     }
                                     if let Some(cap) = re_location.captures(&line) {
                                         state.location = cap[1].to_string();
+                                        if let Ok(mut g) = shared_state.lock() {
+                                            *g = state.clone();
+                                        }
                                     }
 
                                     // Detección automática de POIs planetarios (SURROGATE en Alpha 5.0+)
@@ -348,6 +361,9 @@ pub fn start_gamelog_watcher(
 
                                     if let Some(ev) = event_to_fire {
                                         state.last_event = ev.to_string();
+                                        if let Ok(mut g) = shared_state.lock() {
+                                            *g = state.clone();
+                                        }
                                         let _ = app.emit("gamelog:state", &state);
                                         let _ = app.emit("cabin:event", ev);
                                         trigger_audio(&config, &audio, ev);
