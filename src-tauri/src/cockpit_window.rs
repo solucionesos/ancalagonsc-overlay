@@ -1,6 +1,6 @@
 use crate::config::OverlayConfig;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MonitorInfo {
@@ -78,24 +78,8 @@ pub fn sync_cockpit_window(app: &AppHandle, cfg: &OverlayConfig) -> Result<bool,
         return Ok(false);
     }
 
-    let win = if let Some(existing) = app.get_webview_window("cockpit") {
-        existing
-    } else {
-        WebviewWindowBuilder::new(
-            app,
-            "cockpit",
-            WebviewUrl::App("index.html?view=cockpit".into()),
-        )
-        .title("Ancalagon Cockpit MFD")
-        .inner_size(1152.0, 288.0)
-        .decorations(false)
-        .transparent(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .build()
-        .map_err(|e| format!("Error creando ventana Cockpit MFD: {}", e))?
+    let Some(win) = app.get_webview_window("cockpit") else {
+        return Err("Ventana Cockpit MFD no inicializada.".to_string());
     };
 
     let monitors = list_monitors(app);

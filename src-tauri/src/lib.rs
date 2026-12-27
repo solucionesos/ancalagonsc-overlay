@@ -53,7 +53,7 @@ fn get_config(state: State<'_, AppState>) -> Result<OverlayConfig, String> {
 }
 
 #[tauri::command]
-fn update_config(
+async fn update_config(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     next: OverlayConfig,
@@ -79,9 +79,13 @@ fn list_cockpit_monitors(app: tauri::AppHandle) -> Vec<MonitorInfo> {
 }
 
 #[tauri::command]
-fn sync_cockpit(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+async fn sync_cockpit(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
     let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
-    sync_cockpit_window(&app, &cfg)
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = sync_cockpit_window(&app_clone, &cfg);
+    });
+    Ok(true)
 }
 
 #[tauri::command]
