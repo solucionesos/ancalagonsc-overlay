@@ -76,14 +76,35 @@ fn downscale_bgra_if_needed(pixels: Vec<u8>, w: i32, h: i32, max_dim: i32) -> (V
     (out, nw, nh)
 }
 
+/// Preprocesa el buffer BGRA para fuentes holográficas claras sobre fondo oscuro (HUD/Starmap SC):
+/// prioriza luminancia cian/blanca, estira contraste e invierte a texto oscuro sobre fondo claro
+/// (el formato óptimo para `Windows.Media.Ocr`).
 #[cfg(target_os = "windows")]
-fn run_ocr_on_rect(x: i32, y: i32, w: i32, h: i32) -> Result<String, String> {
-    let raw_pixels = capture_screen_bgra(x, y, w, h)?;
-    let (bgra_pixels, ocr_w, ocr_h) = downscale_bgra_if_needed(raw_pixels, w, h, 2200);
+fn preprocess_hud_bgra(pixels: &[u8]) -> Vec<u8> {
+    let mut out = vec![255u8; pixels.len()];
+    for (src, dst) in pixels.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+        // BGRA: src[0]=B, src[1]=G, src[2]=R
+        let b = src[0] as f32;
+        let g = src[1] as f32;
+        let r = src[2] as f32;
+        // Ponderación optimizada para HUD cian/blanco/ámbar de Star Citizen
+        let luma = (0.28 * r + 0.44 * g + 0.28 * b).max(b.max(g) * 0.85);
+        // Estirar contraste: fondo oscuro (<72) -> blanco limpio, texto brillante (>145) -> negro nítido
+        let norm = ((luma - 68.0) / 110.0).clamp(0.0, 1.0);
+        let inv = ((1.0 - norm) * 255.0).round() as u8;
+        dst[0] = inv;
+        dst[1] = inv;
+        dst[2] = inv;
+        dst[3] = 255;
+    }
+    out
+}
 
-    let ibuf = CryptographicBuffer::CreateFromByteArray(&bgra_pixels)
+#[cfg(target_os = "windows")]
+fn recognize_bgra_buffer(bgra_pixels: &[u8], w: i32, h: i32) -> Result<String, String> {
+    let ibuf = CryptographicBuffer::CreateFromByteArray(bgra_pixels)
         .map_err(|e| format!("Error creando buffer OCR: {}", e))?;
-    let sbmp = SoftwareBitmap::CreateCopyFromBuffer(&ibuf, BitmapPixelFormat::Bgra8, ocr_w, ocr_h)
+    let sbmp = SoftwareBitmap::CreateCopyFromBuffer(&ibuf, BitmapPixelFormat::Bgra8, w, h)
         .map_err(|e| format!("Error creando SoftwareBitmap: {}", e))?;
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
@@ -100,6 +121,30 @@ fn run_ocr_on_rect(x: i32, y: i32, w: i32, h: i32) -> Result<String, String> {
         .unwrap_or_default()
         .trim()
         .to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn run_ocr_on_rect(x: i32, y: i32, w: i32, h: i32) -> Result<String, String> {
+    let raw_pixels = capture_screen_bgra(x, y, w, h)?;
+    let (bgra_pixels, ocr_w, ocr_h) = downscale_bgra_if_needed(raw_pixels, w, h, 2200);
+
+    // 1. Intento principal con preprocesado invertido de alto contraste para HUD/Starmap
+    let pre = preprocess_hud_bgra(&bgra_pixels);
+    let pre_text = recognize_bgra_buffer(&pre, ocr_w, ocr_h).unwrap_or_default();
+
+    // 2. Si el preprocesado leyó muy poco (ej. escena muy iluminada/diurna), combinar con imagen cruda
+    if pre_text.len() >= 12 {
+        Ok(pre_text)
+    } else {
+        let raw_text = recognize_bgra_buffer(&bgra_pixels, ocr_w, ocr_h)?;
+        if pre_text.is_empty() {
+            Ok(raw_text)
+        } else if raw_text.is_empty() {
+            Ok(pre_text)
+        } else {
+            Ok(format!("{} {}", pre_text, raw_text))
+        }
+    }
 }
 
 /// Captura una región rectangular de pantalla con Win32 GDI y ejecuta WinRT `Windows.Media.Ocr`

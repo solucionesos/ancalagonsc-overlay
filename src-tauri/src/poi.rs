@@ -618,7 +618,8 @@ pub fn match_pois_from_ocr_text(
         return Vec::new();
     }
     let norm_compact = norm_ocr.replace(' ', "");
-    let ocr_tokens: HashSet<&str> = norm_ocr.split_whitespace().collect();
+    let ocr_words: Vec<&str> = norm_ocr.split_whitespace().collect();
+    let ocr_tokens: HashSet<&str> = ocr_words.iter().copied().collect();
     let body_hint_norm = current_body_hint.map(normalize_text).unwrap_or_default();
 
     let mut scored: Vec<PoiOcrMatch> = Vec::new();
@@ -650,6 +651,27 @@ pub fn match_pois_from_ocr_text(
                     score = 84 + (matched as u32 * 4);
                 } else if matched * 100 / name_tokens.len() >= 66 && matched >= 2 {
                     score = 68 + (matched as u32 * 4);
+                }
+            }
+
+            // Búsqueda difusa (Jaro-Winkler con strsim) para tolerar 1-2 errores de OCR
+            if score == 0 && norm_name.len() >= 6 && !ocr_words.is_empty() {
+                let w_count = norm_name.split_whitespace().count().clamp(1, 5);
+                let mut best_sim: f64 = 0.0;
+                if ocr_words.len() >= w_count {
+                    for win in ocr_words.windows(w_count) {
+                        let cand = win.join(" ");
+                        if (cand.len() as isize - norm_name.len() as isize).abs() > 4 {
+                            continue;
+                        }
+                        let sim = strsim::jaro_winkler(&norm_name, &cand);
+                        if sim > best_sim {
+                            best_sim = sim;
+                        }
+                    }
+                }
+                if best_sim >= 0.89 {
+                    score = 78 + (((best_sim - 0.89) * 180.0) as u32).min(18);
                 }
             }
         }

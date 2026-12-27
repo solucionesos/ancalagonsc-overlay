@@ -4,12 +4,14 @@ import {
   Clock,
   Compass,
   Crosshair,
+  Download,
   ExternalLink,
   EyeOff,
   Flame,
   Keyboard,
   Pickaxe,
   Play,
+  RefreshCw,
   RotateCcw,
   Settings,
   Truck,
@@ -18,6 +20,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { bridgeOpenExternal } from '../services/bridge';
+import {
+  checkLatestOverlayRelease,
+  CURRENT_OVERLAY_VERSION,
+  type OverlayUpdateInfo,
+} from '../services/updaterClient';
 import type {
   AltarState,
   BrotherSummary,
@@ -185,6 +193,22 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
   const [recordingKey, setRecordingKey] = useState<
     null | 'hotkey_toggle_overlay' | 'hotkey_ghost_mode' | 'hotkey_ocr_poi'
   >(null);
+  const [updateInfo, setUpdateInfo] = useState<OverlayUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const info = await checkLatestOverlayRelease();
+      setUpdateInfo(info);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  useEffect(() => {
+    void handleCheckUpdate();
+  }, []);
 
   useEffect(() => {
     if (requestedTab) {
@@ -268,6 +292,32 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
           <X size={16} />
         </button>
       </div>
+
+      {/* Banner de nueva versión disponible (GitHub Releases 1-clic) */}
+      {updateInfo?.hasUpdate && (
+        <div
+          className="row-between"
+          style={{
+            padding: '0.35rem 0.65rem',
+            background: 'rgba(212, 175, 55, 0.16)',
+            borderBottom: '1px solid rgba(212, 175, 55, 0.4)',
+            fontSize: '0.72rem',
+            gap: 6,
+          }}
+        >
+          <span style={{ color: 'var(--gold)', fontWeight: 700 }}>
+            Nueva versión v{updateInfo.latestVersion} disponible
+          </span>
+          <button
+            type="button"
+            className="btn-gold-sm"
+            onClick={() => void bridgeOpenExternal(updateInfo.downloadUrl)}
+            title="Descargar instalador oficial"
+          >
+            <Download size={11} /> Actualizar
+          </button>
+        </div>
+      )}
 
       {/* 7 Pestañas compactas */}
       <nav className="dock-tabs dock-tabs-7">
@@ -568,6 +618,37 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 <button type="button" className="link-btn" onClick={onOpenGrimoireWeb}>
                   Abrir Web <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
                 </button>
+              </div>
+              <div className="row-between" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <span className="tabular-nums" style={{ fontSize: '0.74rem' }}>
+                  <strong>Versión:</strong> v{CURRENT_OVERLAY_VERSION}
+                  {updateInfo && !updateInfo.hasUpdate && (
+                    <span style={{ color: 'var(--ok)', marginLeft: 6 }}>· Al día</span>
+                  )}
+                </span>
+                {updateInfo?.hasUpdate ? (
+                  <button
+                    type="button"
+                    className="btn-gold-sm"
+                    onClick={() => void bridgeOpenExternal(updateInfo.downloadUrl)}
+                  >
+                    <Download size={11} /> Instalar v{updateInfo.latestVersion}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={checkingUpdate}
+                    onClick={() => void handleCheckUpdate()}
+                  >
+                    <RefreshCw
+                      size={10}
+                      className={checkingUpdate ? 'spin' : ''}
+                      style={{ verticalAlign: 'middle', marginRight: 3 }}
+                    />
+                    {checkingUpdate ? 'Buscando…' : 'Buscar actualización'}
+                  </button>
+                )}
               </div>
             </div>
 

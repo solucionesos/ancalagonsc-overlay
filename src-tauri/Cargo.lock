@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "ancalagon-overlay"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "dirs 5.0.1",
  "prost",
@@ -79,6 +79,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "strsim",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
