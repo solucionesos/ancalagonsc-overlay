@@ -20,7 +20,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { bridgeTriggerCockpitAction } from '../services/bridge';
+import { bridgeCloseCockpit, bridgeTriggerCockpitAction } from '../services/bridge';
 import type {
   GameLogState,
   LocationFix,
@@ -541,14 +541,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         },
         {
           id: 'close_preview',
-          label: config.cockpit_preview_mode ? 'SALIR PREV' : 'OCULTAR MFD',
+          label: 'CERRAR MFD',
           icon: <X size={17} />,
-          onCustomClick: () =>
-            onUpdateConfig({
-              ...config,
-              cockpit_preview_mode: false,
-              cockpit_enabled: config.cockpit_preview_mode ? config.cockpit_enabled : false,
-            }),
+          onCustomClick: () => {
+            void bridgeCloseCockpit();
+          },
         },
       ],
     }),
@@ -831,7 +828,27 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       <section className="cockpit-zone">
         <div className="cockpit-zone-head">
           <span className="cockpit-zone-title">FLOTA & OPS</span>
-          <span className="cockpit-pill ok">{partyMembers.length} ESC</span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25vw' }}>
+            <span className="cockpit-pill ok">{partyMembers.length} ESC</span>
+            <button
+              type="button"
+              title="Cerrar Cockpit MFD"
+              onClick={() => void bridgeCloseCockpit()}
+              style={{
+                background: 'rgba(239,68,68,0.18)',
+                border: '1px solid rgba(239,68,68,0.55)',
+                color: '#fecaca',
+                borderRadius: 3,
+                padding: '0.1vw 0.22vw',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
         </div>
 
         <div className="cockpit-ops-list">

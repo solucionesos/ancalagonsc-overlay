@@ -16,6 +16,37 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN,
 };
 
+/// Traduce un botón del Cockpit MFD al identificador oficial `action_name` de Star Citizen
+/// para la RPC gRPC `TriggerGameAction` (Alpha 5.0).
+pub fn cockpit_action_to_sc_action(action_id: &str) -> Option<&'static str> {
+    match action_id {
+        "power" => Some("v_power_toggle"),
+        "engines" => Some("v_power_toggle_thrusters"),
+        "gear" => Some("v_toggle_landing_system"),
+        "atc" => Some("v_atc_request"),
+        "coupled" => Some("v_ifcs_vector_decoupling_toggle"),
+        "vtol" => Some("v_vtol_toggle"),
+        "lights" => Some("v_lights"),
+        "doors" => Some("v_doors_toggle_all"),
+        "lock_doors" => Some("v_doors_lock_all"),
+        "master_mode" => Some("v_master_mode_cycle"),
+        "cruise" => Some("v_ifcs_toggle_cruise_control"),
+        "self_destruct" => Some("v_self_destruct"),
+        "pwr_weapons" => Some("v_engineering_assignment_weapons_max"),
+        "pwr_engines" => Some("v_engineering_assignment_engine_max"),
+        "pwr_shields" => Some("v_engineering_assignment_shields_max"),
+        "pwr_reset" => Some("v_engineering_assignment_reset"),
+        "decoy" => Some("v_weapon_countermeasure_decoy_launch"),
+        "noise" => Some("v_weapon_countermeasure_noise_launch"),
+        "lock_target" => Some("v_target_lock_selected"),
+        "cycle_hostile" => Some("v_target_cycle_hostile_fwd"),
+        "scan_ping" => Some("v_scanning_trigger_scan"),
+        "mining_mode" => Some("v_mining_toggle_mode"),
+        "eject" => Some("v_eject"),
+        _ => None,
+    }
+}
+
 /// Mapeo por defecto de acciones MFD de Star Citizen (Alpha 4.x / 5.0)
 pub fn default_cockpit_keybinds() -> HashMap<String, String> {
     let pairs = [

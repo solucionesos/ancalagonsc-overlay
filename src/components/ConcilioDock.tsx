@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  bridgeCloseCockpit,
   bridgeImportActionmaps,
   bridgeListCockpitMonitors,
   bridgeOpenExternal,
@@ -812,15 +813,25 @@ export const ConcilioDock: React.FC<ConcilioDockProps> = ({
                 <button
                   type="button"
                   className={`pill-btn ${config.cockpit_preview_mode ? 'active' : ''}`}
-                  onClick={() =>
-                    onUpdateConfig({
-                      ...config,
-                      cockpit_preview_mode: !config.cockpit_preview_mode,
-                    })
-                  }
+                  onClick={() => {
+                    if (config.cockpit_preview_mode) {
+                      void bridgeCloseCockpit();
+                    } else {
+                      onUpdateConfig({ ...config, cockpit_preview_mode: true });
+                    }
+                  }}
                 >
                   {config.cockpit_preview_mode ? '✓ Cerrar Vista Previa 4:1' : 'Abrir Vista Previa 4:1'}
                 </button>
+                {(config.cockpit_enabled || config.cockpit_preview_mode) && (
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => void bridgeCloseCockpit()}
+                  >
+                    Cerrar Cockpit
+                  </button>
+                )}
                 <button
                   type="button"
                   className="pill-btn"

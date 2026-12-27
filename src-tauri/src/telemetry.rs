@@ -14,7 +14,94 @@ pub mod sc_telemetry {
 }
 
 use sc_telemetry::game_telemetry_service_client::GameTelemetryServiceClient;
-use sc_telemetry::TelemetryStreamRequest;
+use sc_telemetry::{
+    ListTriggerableActionsRequest, TelemetryStreamRequest, TriggerGameActionRequest,
+};
+
+/// Dispara una acción nativa del juego mediante la API oficial gRPC `TriggerGameAction`
+/// de Star Citizen Alpha 5.0 (`127.0.0.1:2942`) sin robar foco ni mover el cursor.
+pub async fn trigger_game_action_grpc(
+    endpoint: &str,
+    manual_key: &str,
+    sc_folder: &str,
+    action_name: &str,
+    hold_ms: Option<u32>,
+) -> Result<(i32, String), String> {
+    let ep = if endpoint.trim().is_empty() {
+        "http://127.0.0.1:2942".to_string()
+    } else if endpoint.starts_with("http://") || endpoint.starts_with("https://") {
+        endpoint.trim().to_string()
+    } else {
+        format!("http://{}", endpoint.trim())
+    };
+
+    let token = if !manual_key.trim().is_empty() {
+        manual_key.trim().to_string()
+    } else {
+        read_telemetry_passphrase(sc_folder).unwrap_or_default()
+    };
+
+    let mut client = GameTelemetryServiceClient::connect(ep)
+        .await
+        .map_err(|e| format!("gRPC connect error: {}", e))?;
+
+    let mut req = Request::new(TriggerGameActionRequest {
+        action_name: action_name.to_string(),
+        hold_ms,
+    });
+    if !token.is_empty() {
+        if let Ok(val) = MetadataValue::try_from(format!("Bearer {}", token)) {
+            req.metadata_mut().insert("authorization", val);
+        }
+    }
+
+    let resp = client
+        .trigger_game_action(req)
+        .await
+        .map_err(|e| format!("TriggerGameAction RPC error: {}", e))?
+        .into_inner();
+
+    Ok((resp.status, resp.message))
+}
+
+#[allow(dead_code)]
+pub async fn list_triggerable_actions_grpc(
+    endpoint: &str,
+    manual_key: &str,
+    sc_folder: &str,
+) -> Result<Vec<(String, String, bool)>, String> {
+    let ep = if endpoint.trim().is_empty() {
+        "http://127.0.0.1:2942".to_string()
+    } else if endpoint.starts_with("http://") || endpoint.starts_with("https://") {
+        endpoint.trim().to_string()
+    } else {
+        format!("http://{}", endpoint.trim())
+    };
+    let token = if !manual_key.trim().is_empty() {
+        manual_key.trim().to_string()
+    } else {
+        read_telemetry_passphrase(sc_folder).unwrap_or_default()
+    };
+    let mut client = GameTelemetryServiceClient::connect(ep)
+        .await
+        .map_err(|e| format!("gRPC connect error: {}", e))?;
+    let mut req = Request::new(ListTriggerableActionsRequest {});
+    if !token.is_empty() {
+        if let Ok(val) = MetadataValue::try_from(format!("Bearer {}", token)) {
+            req.metadata_mut().insert("authorization", val);
+        }
+    }
+    let resp = client
+        .list_triggerable_actions(req)
+        .await
+        .map_err(|e| format!("ListTriggerableActions RPC error: {}", e))?
+        .into_inner();
+    Ok(resp
+        .actions
+        .into_iter()
+        .map(|a| (a.action_name, a.category, a.holdable))
+        .collect())
+}
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct TelemetrySnapshot {

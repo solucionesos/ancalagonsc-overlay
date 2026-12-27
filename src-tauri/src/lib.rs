@@ -13,11 +13,13 @@ mod telemetry;
 
 use audio::CabinAudioEngine;
 use autostart::{start_sc_process_watcher, sync_windows_autostart};
-use cockpit_window::{list_monitors, sync_cockpit_window, MonitorInfo};
+use cockpit_window::{hide_cockpit_window, list_monitors, sync_cockpit_window, MonitorInfo};
 use config::{load_config, save_config, OverlayConfig};
 use db::{LocalDb, SessionRecord};
 use gamelog::GameLogState;
-use input_bridge::{default_cockpit_keybinds, import_sc_actionmaps, send_key_chord};
+use input_bridge::{
+    cockpit_action_to_sc_action, default_cockpit_keybinds, import_sc_actionmaps, send_key_chord,
+};
 use mining_ocr::{capture_and_ocr_rs, capture_game_viewport_ocr, RoiRect, RsScanResult};
 use poi::{
     custom_pois_path, import_scunpacked_starmap_json, match_pois_from_ocr_text, merged_poi_catalog,
@@ -89,25 +91,77 @@ async fn sync_cockpit(app: tauri::AppHandle, state: State<'_, AppState>) -> Resu
 }
 
 #[tauri::command]
+async fn close_cockpit(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<OverlayConfig, String> {
+    let updated = {
+        let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+        guard.cockpit_preview_mode = false;
+        guard.cockpit_enabled = false;
+        let _ = save_config(&guard);
+        guard.clone()
+    };
+    let _ = app.emit("config:updated", updated.clone());
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        hide_cockpit_window(&app_clone);
+    });
+    Ok(updated)
+}
+
+#[tauri::command]
 async fn trigger_cockpit_action(
     state: State<'_, AppState>,
     action_id: String,
     hold_ms: Option<u64>,
-) -> Result<(), String> {
-    let (chord, restore_cursor) = {
+) -> Result<String, String> {
+    let (endpoint, manual_key, sc_folder, chord, restore_cursor) = {
         let cfg = state.config.lock().map_err(|e| e.to_string())?;
         let key = cfg
             .cockpit_keybinds
             .get(&action_id)
             .cloned()
             .or_else(|| default_cockpit_keybinds().get(&action_id).cloned())
-            .ok_or_else(|| format!("Acción MFD desconocida: {}", action_id))?;
-        (key, cfg.cockpit_restore_cursor)
+            .unwrap_or_default();
+        (
+            cfg.telemetry_endpoint.clone(),
+            cfg.telemetry_key.clone(),
+            cfg.sc_folder.clone(),
+            key,
+            cfg.cockpit_restore_cursor,
+        )
     };
-    let hold = hold_ms.unwrap_or(55);
-    tauri::async_runtime::spawn_blocking(move || send_key_chord(&chord, hold, restore_cursor))
+
+    // 1. Vía principal: API oficial gRPC `TriggerGameAction` de Star Citizen (100% telemetría, cero robo de foco)
+    if let Some(sc_action) = cockpit_action_to_sc_action(&action_id) {
+        let grpc_hold = hold_ms.and_then(|ms| if ms > 100 { Some(ms.min(10000) as u32) } else { None });
+        if let Ok((status, _msg)) = telemetry::trigger_game_action_grpc(
+            &endpoint,
+            &manual_key,
+            &sc_folder,
+            sc_action,
+            grpc_hold,
+        )
         .await
-        .map_err(|e| e.to_string())?
+        {
+            // TRIGGER_GAME_ACTION_STATUS_OK = 1
+            if status == 1 {
+                return Ok(format!("grpc:{}", sc_action));
+            }
+        }
+    }
+
+    // 2. Respaldo automático: si la acción está filtrada por CIG (combate/autodestrucción) o gRPC no responde, usar ScanCode
+    if chord.is_empty() {
+        return Err(format!("Acción MFD sin keybind de respaldo: {}", action_id));
+    }
+    let hold = hold_ms.unwrap_or(55);
+    let chord_send = chord.clone();
+    tauri::async_runtime::spawn_blocking(move || send_key_chord(&chord_send, hold, restore_cursor))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(format!("scancode:{}", chord))
 }
 
 #[tauri::command]
@@ -1018,6 +1072,7 @@ pub fn run() {
             return_focus_to_game,
             list_cockpit_monitors,
             sync_cockpit,
+            close_cockpit,
             trigger_cockpit_action,
             import_actionmaps_keybinds
         ])

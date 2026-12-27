@@ -260,14 +260,23 @@ export async function bridgeSyncCockpit(): Promise<boolean> {
   return false;
 }
 
+export async function bridgeCloseCockpit(): Promise<OverlayConfig | null> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<OverlayConfig>('close_cockpit');
+  }
+  return null;
+}
+
 export async function bridgeTriggerCockpitAction(
   actionId: string,
   holdMs?: number,
-): Promise<void> {
+): Promise<string> {
   if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('trigger_cockpit_action', { actionId, holdMs: holdMs ?? null });
+    return invoke<string>('trigger_cockpit_action', { actionId, holdMs: holdMs ?? null });
   }
+  return '';
 }
 
 export async function bridgeImportActionmaps(): Promise<OverlayConfig> {

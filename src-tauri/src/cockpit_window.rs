@@ -63,18 +63,30 @@ pub fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
         .collect()
 }
 
+pub fn hide_cockpit_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("cockpit") {
+        #[cfg(target_os = "windows")]
+        if let Ok(raw) = win.hwnd() {
+            use windows::Win32::Foundation::HWND;
+            use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+            unsafe {
+                let _ = ShowWindow(HWND(raw.0 as *mut _), SW_HIDE);
+            }
+        }
+        let _ = win.hide();
+    }
+}
+
 /// Sincroniza la ventana `cockpit` (3ª ventana nativa de Ancalagon Overlay):
 /// - Si `cockpit_preview_mode` está activo: la abre en modo Vista Previa 4:1 (`1152x288`) en el monitor principal.
 /// - Si `cockpit_enabled` está activo: detecta el monitor elegido o el primer monitor barra (`1920x480` LESOWN)
 ///   y lo despliega en borderless fullscreen con `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`.
-/// - Si ambos están desactivados: oculta la ventana `cockpit`.
+/// - Si ambos están desactivados: oculta inmediatamente la ventana `cockpit` (SW_HIDE + hide).
 pub fn sync_cockpit_window(app: &AppHandle, cfg: &OverlayConfig) -> Result<bool, String> {
     let should_show = cfg.cockpit_enabled || cfg.cockpit_preview_mode;
 
     if !should_show {
-        if let Some(win) = app.get_webview_window("cockpit") {
-            let _ = win.hide();
-        }
+        hide_cockpit_window(app);
         return Ok(false);
     }
 
