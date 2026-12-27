@@ -1,4 +1,4 @@
-export const CURRENT_OVERLAY_VERSION = '0.13.1';
+export const CURRENT_OVERLAY_VERSION = '0.13.2';
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases/latest';
 const RELEASES_LIST_URL = 'https://api.github.com/repos/solucionesos/ancalagonsc-overlay/releases?per_page=5';
 
@@ -55,12 +55,12 @@ export async function checkLatestOverlayRelease(): Promise<OverlayUpdateInfo | n
     if (!tag) return null;
     const latestVersion = tag.replace(/^v/i, '');
     const assets = Array.isArray(data.assets) ? data.assets : [];
-    const exeAsset = assets.find((a) => a.name?.toLowerCase().endsWith('.exe'));
     const msiAsset = assets.find((a) => a.name?.toLowerCase().endsWith('.msi'));
+    const exeAsset = assets.find((a) => a.name?.toLowerCase().endsWith('.exe'));
     const releaseUrl =
       data.html_url || 'https://github.com/solucionesos/ancalagonsc-overlay/releases';
     const downloadUrl =
-      exeAsset?.browser_download_url || msiAsset?.browser_download_url || releaseUrl;
+      msiAsset?.browser_download_url || exeAsset?.browser_download_url || releaseUrl;
 
     return {
       currentVersion: CURRENT_OVERLAY_VERSION,
