@@ -6,7 +6,7 @@
   color: #f3e5ab;
   font-family: 'Rajdhani', system-ui, -apple-system, sans-serif;
   display: grid;
-  grid-template-columns: 22% 36% 23% 19%;
+  grid-template-columns: minmax(0, 22fr) minmax(0, 36fr) minmax(0, 23fr) minmax(0, 19fr);
   gap: 0.45vw;
   padding: 0.45vw;
   box-sizing: border-box;
