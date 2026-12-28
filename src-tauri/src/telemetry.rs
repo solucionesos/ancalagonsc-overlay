@@ -120,15 +120,22 @@ pub struct TelemetrySnapshot {
     pub shield_pct: f32,
     pub power_on: bool,
     pub engines_on: bool,
+    pub weapons_on: bool,
+    pub shields_on: bool,
     pub gear_down: bool,
     pub is_landed: bool,
     pub coupled: bool,
+    pub esp_enabled: bool,
+    pub gimbals_locked: bool,
+    pub weapons_count: u32,
+    pub weapons_powered_count: u32,
     pub lights_on: bool,
     pub in_combat: bool,
     pub in_quantum: bool,
     pub pilot_seated: bool,
     pub health_pct: f32,
     pub oxygen_pct: f32,
+    pub heart_rate: f32,
     pub hunger_pct: f32,
     pub thirst_pct: f32,
     pub body_temp_c: f32,
@@ -278,6 +285,9 @@ pub fn start_telemetry_worker(
                                                         snap.body_temp_c = bt.current;
                                                     }
                                                 }
+                                                if v.heart_rate.is_finite() && v.heart_rate > 0.0 {
+                                                    snap.heart_rate = v.heart_rate;
+                                                }
                                             }
                                             if let Some(env) = actor.environment {
                                                 if env.external_temperature.is_finite() {
@@ -313,6 +323,12 @@ pub fn start_telemetry_worker(
                                             if noi.is_some() {
                                                 snap.noise_count = noi;
                                             }
+                                            if let Some(wset) = wpn.settings {
+                                                snap.gimbals_locked = wset.gimbals_locked;
+                                            }
+                                            snap.weapons_count = wpn.weapons.len() as u32;
+                                            snap.weapons_powered_count =
+                                                wpn.weapons.iter().filter(|w| w.is_powered).count() as u32;
                                         }
 
                                         if let Some(ff) = frame.force_feedback {
@@ -374,6 +390,8 @@ pub fn start_telemetry_worker(
                                                 if let Some(pw) = vs.power {
                                                     snap.power_on = pw.powerplants;
                                                     snap.engines_on = pw.engines;
+                                                    snap.weapons_on = pw.weapons;
+                                                    snap.shields_on = pw.shield_generators || pw.shield_emitters;
                                                 }
                                                 if let Some(fl) = vs.flight {
                                                     if let Some(fs) = fl.state {
@@ -384,6 +402,9 @@ pub fn start_telemetry_worker(
                                                     if let Some(fset) = fl.settings {
                                                         if let Some(c) = fset.ifcs_coupled {
                                                             snap.coupled = c.active || c.enabled;
+                                                        }
+                                                        if let Some(e) = fset.ifcs_esp {
+                                                            snap.esp_enabled = e.active || e.enabled;
                                                         }
                                                     }
                                                     if let Some(inst) = fl.instruments {
